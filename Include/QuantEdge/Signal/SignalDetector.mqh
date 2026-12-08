@@ -24,15 +24,25 @@ SignalResult SignalDetector_Detect(int i, int rates_total,
    empty.angleStrength  = 0.0;
    empty.confidence     = 0.0;
 
-   //--- Platform gate: cooldown
+   //--- Platform gate 1: CME daily break / weekend gap warmup guard (Plan NEW-M1-01)
+   int tfSec = MathMax(PeriodSeconds(PERIOD_CURRENT), 60);
+   if(Period() <= TF_M5)
+   {
+      int gapLookback = MathMin(5, i);
+      for(int g = 0; g < gapLookback; g++)
+      {
+         int idx = i - g;
+         if(idx > 0 && (time[idx] - time[idx - 1]) > 5 * tfSec)
+            return(empty);
+      }
+   }
+
+   //--- Platform gate 2: time-based cooldown (Plan 3.7 — invariant to InpMaxBars)
    int _cooldown = GetActiveCooldownBars();
    if(_cooldown > 0 && g_signalCount > 0)
    {
-      int lastBar = g_signals[g_signalCount-1].barIndex;
-      int stableAnchor = rates_total - 500;
-      if(InpMaxBars > 500 && lastBar < stableAnchor && i >= stableAnchor)
-      { /* crossing anchor — don't carry cooldown from deep history */ }
-      else if(i - lastBar < _cooldown)
+      datetime lastSigTime = g_signals[g_signalCount - 1].signalTime;
+      if(lastSigTime > 0 && (int)((time[i] - lastSigTime) / tfSec) < _cooldown)
          return(empty);
    }
 

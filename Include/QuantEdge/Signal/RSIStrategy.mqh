@@ -44,14 +44,20 @@ SignalResult RSI_Detect(int i, int rates_total,
    bool strongAngleUp    = (greenDelta >= adaptiveThresh);
    bool strongAngleDown  = (greenDelta <= -adaptiveThresh);
 
-   //--- Session block (for Case 6 filter)
+   //--- Session block (for Case 6 pre-chain gate — Plan 3.4)
    int _sb = GetSessionBlock(time[i]);
+   bool case6SessionAllowed = !((InpHardCase6Asian  && _sb == 0) ||
+                                (InpHardCase6LateNY && _sb == 3));
+
+   //--- Same-bar duplicate guard for 2-bar confirmed crossovers when cooldown <= 1 (Plan 3.5)
+   bool prevBarBuyFired  = (g_signalCount > 0 && g_signals[g_signalCount - 1].barIndex == i - 1 &&  g_signals[g_signalCount - 1].isBuySignal);
+   bool prevBarSellFired = (g_signalCount > 0 && g_signals[g_signalCount - 1].barIndex == i - 1 && !g_signals[g_signalCount - 1].isBuySignal);
 
    //--- Case priority chain: 6→2→4→3→1→5→7→8→9
    int buySignal  = 0;
    int sellSignal = 0;
 
-   if(GetActiveCaseEnabled(6) && buySignal == 0 && sellSignal == 0)
+   if(GetActiveCaseEnabled(6) && case6SessionAllowed && buySignal == 0 && sellSignal == 0)
    {
       if(CheckCase6_Buy(i))       buySignal  = 6;
       else if(CheckCase6_Sell(i)) sellSignal = 6;
@@ -88,21 +94,13 @@ SignalResult RSI_Detect(int i, int rates_total,
    }
    if(GetActiveCaseEnabled(8) && buySignal == 0 && sellSignal == 0)
    {
-      if(greenCrossUp && strongAngleUp && CheckCase8_Buy(i))            buySignal  = 8;
-      else if(greenCrossDown && strongAngleDown && CheckCase8_Sell(i))  sellSignal = 8;
+      if(!prevBarBuyFired  && strongAngleUp   && CheckCase8_Buy(i))   buySignal  = 8;
+      else if(!prevBarSellFired && strongAngleDown && CheckCase8_Sell(i)) sellSignal = 8;
    }
    if(GetActiveCaseEnabled(9) && buySignal == 0 && sellSignal == 0)
    {
-      if(greenCrossUp && CheckCase9_Buy(i))            buySignal  = 9;
-      else if(greenCrossDown && CheckCase9_Sell(i))    sellSignal = 9;
-   }
-
-   //--- Session-hard filter: Case 6 blocked in Asian/LateNY
-   if(buySignal == 6 || sellSignal == 6)
-   {
-      if((InpHardCase6Asian  && _sb == 0) ||
-         (InpHardCase6LateNY && _sb == 3))
-      { buySignal = 0; sellSignal = 0; }
+      if(!prevBarBuyFired  && CheckCase9_Buy(i))        buySignal  = 9;
+      else if(!prevBarSellFired && CheckCase9_Sell(i))  sellSignal = 9;
    }
 
    if(buySignal == 0 && sellSignal == 0) return(result);

@@ -1,0 +1,105 @@
+inp_grp_ea=========== EA Settings ==========
+InpIndicatorName=QuantEdge_RSI
+InpEnableAutoTrading=true
+InpMagicNumber=20260805
+InpSlippage=50
+inp_grp_g1=========== Gate 1: Recommendation Level ==========
+InpUseGate1RecLevel=true
+InpMinRecLevel=2
+InpAllowCaution=true
+InpRecLevelMinSamples=20
+inp_grp_g2=========== Gate 2: Confidence ==========
+InpUseGate2Confidence=true
+InpMinConfidence=55
+inp_grp_g3=========== Gate 3: Staleness ==========
+InpUseGate3Staleness=true
+InpMaxSurvivalFloor=0.15
+inp_grp_g4=========== Gate 4: No Duplicate (always on) ==========
+inp_grp_g5=========== Gate 5: Spread ==========
+InpUseGate5Spread=true
+InpMaxSpreadPoints=50
+InpMaxSpreadPctOfTP1=8
+inp_grp_g6=========== Gate 6: Session Filter ==========
+InpUseSessionFilter=true
+InpTesterGMTOffset=2
+InpSessionStartHour=7
+InpSessionEndHour=20
+InpCloseOutsideSession=true
+inp_grp_g7=========== Gate 7: Daily/Weekly/Monthly Loss ==========
+InpUseDailyLossCap=false
+InpMaxDailyLosses=0
+InpMaxDailyLossPct=0
+InpUseWeeklyDDStop=false
+InpMaxWeeklyDDPct=10
+InpUseMonthlyDDStop=false
+InpMaxMonthlyDDPct=15
+inp_grp_g8=========== Gate 8: ADX Trend Strength ==========
+InpUseADXGate=false
+inp_grp_g9=========== Gate 9: Economic Calendar ==========
+InpUseEconCalGate=true
+inp_grp_g10=========== Gate 10: Price Location ==========
+InpUseGate10PriceLoc=false
+InpUsePriceLocSLSide=true
+InpUsePriceLocTPSide=true
+InpPriceLocMaxPct=25
+InpPriceLocMaxProbSL=50
+inp_grp_g11=========== Gate 11: Expected Value ==========
+InpUseGate11EV=false
+InpMinEV=0
+inp_grp_g12=========== Gate 12: Fill R:R ==========
+InpUseGate12FillRR=true
+InpMinFillRR=0.5
+inp_grp_retry=========== Signal Retry ==========
+InpUseSignalRetry=true
+InpRetryMaxBars=2
+InpInvalidateOnTP1=true
+inp_grp_mgmt=========== Trade Management ==========
+InpTPMode=0
+InpUseStructuralSLTP=true
+InpTP1LotRatio=0.6
+InpUseTrailing=true
+InpTrailATRMult=1.5
+InpTrailATRPeriod=14
+inp_grp_posdca=========== Positive DCA ==========
+InpUsePositiveDCA=false
+InpPosDCAMaxOrders=4
+InpPosDCAATRMult=0.5
+InpPosDCAHalfClosePct=50
+inp_grp_negdca=========== Negative DCA ==========
+InpUseNegativeDCA=false
+InpNegDCAMaxOrders=1
+InpNegDCATriggerPct=50
+InpNegDCAATRMult=2.5
+InpNegDCAMaxDDPct=0
+InpBasketMaxLossR=12
+InpBasketRiskPct=1
+InpNegDCABEClose=true
+InpNegDCABEOffsetPip=5
+InpDCAProfitLockR=1
+InpDCAMinSpacingPts=0
+InpDCAMinIntervalMin=15
+InpUseDCABackstopSL=false
+InpDCABackstopBufferMult=1.3
+inp_grp_risk=========== Risk & Lot Sizing ==========
+InpDefaultRiskPct=0.5
+InpMaxLotSize=0.1
+InpMinLotSize=0.01
+inp_grp_recovery=========== Recovery Mode ==========
+InpUseRecoveryMode=false
+InpRecoveryLotMult=1.3
+InpRecoveryMaxTrades=5
+InpRecoveryMaxConsLoss=2
+inp_grp_ind=========== Indicator Params ==========
+Ind_RSIPeriod=14
+Ind_FastMAPeriod=2
+Ind_SignalMAPeriod=7
+Ind_BBPeriod=34
+Ind_BBDeviation=1.685
+Ind_EAMode=true
+inp_grp_indprob=========== Indicator Prob Override ==========
+Ind_BrierMinSamples=0
+Ind_BrierFloorShrink=1
+inp_grp_panel=========== Close Panel ==========
+InpShowClosePanel=true
+inp_grp_research=========== Research Log ==========
+InpResearchLog=true

@@ -87,14 +87,14 @@ void ApplyTFAutoConfig()
       g_cfgSLSwingLB    = 8;
       g_cfgMinScore     = 55.0;
       g_cfgCooldownBars = 5;
-      g_cfgMinMTFAgree  = 55;
+      g_cfgMinMTFAgree  = 0;   // Off by default until post-cost M1 ablation (Plan 3.6)
       g_cfgRiskPct      = 0.3;
-      g_cfgZoneCount    = 2;
+      g_cfgZoneCount    = 1;   // Market entry only on M1 (Plan 2.5 — avoid pullback adverse selection)
       g_cfgPriceDistLB  = 30;
-      // Cases: 6 and 7 only — fast breakout/continuation
+      // Cases: Case 6 primary on M1; Case 7 disabled by default (Plan NEW-M1-02)
       for(int c = 0; c < 10; c++) g_cfgCaseEnabled[c] = false;
       g_cfgCaseEnabled[6] = true;
-      g_cfgCaseEnabled[7] = true;
+      g_cfgCaseEnabled[7] = false;
    }
    else if(tf <= TF_M5)
    {

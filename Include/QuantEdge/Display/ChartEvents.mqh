@@ -38,7 +38,7 @@ void HandleChartEvent(const int id, const long &lparam,
             // command before it's sent) — fire the close command directly,
             // same as QuantEdge_EA_Template's own panel buttons.
             ObjectSetInteger(0, sparam, OBJPROP_STATE, false);
-            string gvName = "QE_CloseCmd_" + Symbol();
+            string gvName = "QE_CloseCmd_" + QEGVScope();
             GlobalVariableSet(gvName, (double)(criteria + 1));
             Print("[ManualPanel] Close command sent: criteria=", criteria, " (", btnLabel, ")");
          }

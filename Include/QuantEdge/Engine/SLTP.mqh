@@ -1,4 +1,4 @@
-﻿//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //|                                                     SLTP.mqh       |
 //|                         QuantEdge - SL/TP Calculation            |
 //|                                                                    |
@@ -469,8 +469,9 @@ int _TPRatioMinSamples(int level, int tf)
 
 void MeasureOptimalTPRatios(bool isBuy, int barIndex, int totalBars,
                              double &tp1Ratio, double &tp2Ratio, double &tp3Ratio,
-                             int caseNum = 0)
+                             int caseNum, int &sampleCount, int &sampleLevel)
 {
+   sampleCount = 0; sampleLevel = 0;
    tp1Ratio = GetActiveTPRatio();
    tp2Ratio = GetActiveTPRatio() * GetActiveTP2Mult();
    tp3Ratio = GetActiveTPRatio() * GetActiveTP3Mult();
@@ -488,19 +489,30 @@ void MeasureOptimalTPRatios(bool isBuy, int barIndex, int totalBars,
    // Mirrors the MeasureEdgeFromHistory cache (Normalize.mqh).
    static int    s_tpTf   = -1;
    static int    s_tpBars = -1;
+   static int s_tpN[20], s_tpLevel[20];
+   static datetime lastDecision = 0;
+   datetime decision = iTime(NULL,0,totalBars-1-barIndex);
    static bool   s_tpValid[20];   // index = caseNum*2 + (isBuy?1:0); caseNum 0..9
    static double s_tpV1[20];
    static double s_tpV2[20];
    static double s_tpV3[20];
-   if(s_tpTf != tf || s_tpBars != totalBars)
+   // [PERF-FIX] On live chart fullRecalc (!IsBacktestMode() && barIndex < totalBars - 2),
+   // invalidating all 20 slots on every historical signal causes ~27M iRSI/iATR/iHigh/iLow
+   // calls on MT4's single chart thread and leaves the indicator window blank/frozen.
+   // Use per-bar decision key in backtest and on the live closed bar (barIndex >= totalBars - 2);
+   // reuse one per-recalc cache for older visual-history bars on live chart.
+   datetime cacheDec = decision;
+   if(s_tpTf != tf || s_tpBars != totalBars || lastDecision != cacheDec)
    {
       for(int _c = 0; _c < 20; _c++) s_tpValid[_c] = false;
+      lastDecision = cacheDec;
       s_tpTf   = tf;
       s_tpBars = totalBars;
    }
    int s_tpSlot = (caseNum >= 0 && caseNum <= 9) ? (caseNum * 2 + (isBuy ? 1 : 0)) : -1;
    if(s_tpSlot >= 0 && s_tpValid[s_tpSlot])
    {
+      sampleCount = s_tpN[s_tpSlot]; sampleLevel = s_tpLevel[s_tpSlot];
       tp1Ratio = s_tpV1[s_tpSlot];
       tp2Ratio = s_tpV2[s_tpSlot];
       tp3Ratio = s_tpV3[s_tpSlot];
@@ -521,7 +533,7 @@ void MeasureOptimalTPRatios(bool isBuy, int barIndex, int totalBars,
 
    // Time-based cutoff (same window as MeasureEdgeFromHistory)
    int edgeMaxDays = (tf <= TF_M5) ? 60 : (tf <= TF_H1) ? 180 : 365;
-   datetime edgeCutoffTime = TimeCurrent() - edgeMaxDays * 86400;
+   datetime edgeCutoffTime = decision - edgeMaxDays * 86400;
 
    // Try levels 1→2→3, accept first that has enough samples
    for(int level = 1; level <= 3; level++)
@@ -533,7 +545,7 @@ void MeasureOptimalTPRatios(bool isBuy, int barIndex, int totalBars,
       for(int s = 0; s < splitIdx; s++)
       {
          if(g_signals[s].isBuySignal != isBuy) continue;
-         if(g_signals[s].barIndex + timeBasedMax >= Bars) continue;
+         if(g_signals[s].barIndex < 0 || g_signals[s].barIndex + timeBasedMax > barIndex) continue;
          double sigEntry = g_signals[s].entryPrice;
          double sigATR   = g_signals[s].atrValue;
          double sigSL    = g_signals[s].stopLoss;
@@ -554,16 +566,15 @@ void MeasureOptimalTPRatios(bool isBuy, int barIndex, int totalBars,
 
          double maxFav = 0;
          for(int b = g_signals[s].barIndex + 1;
-            b < g_signals[s].barIndex + timeBasedMax && b < Bars; b++)
+            b <= g_signals[s].barIndex + timeBasedMax && b < Bars; b++)
          {
             int bs = Bars - 1 - b; if(bs < 0) break;
             double bH = iHigh(NULL, 0, bs), bL = iLow(NULL, 0, bs);
-            double fav = isBuy ? (bH - sigEntry) : (sigEntry - bL);
-            if(fav > maxFav) maxFav = fav;
             if(isBuy  && bL <= sigSL) break;
             if(!isBuy && bH >= sigSL) break;
+            double fav = isBuy ? (bH - sigEntry) : (sigEntry - bL);
+            if(fav > maxFav) maxFav = fav;
          }
-         if(maxFav > 0)
          {
             moveCount++;
             ArrayResize(moveRatios, moveCount, 64);
@@ -572,8 +583,8 @@ void MeasureOptimalTPRatios(bool isBuy, int barIndex, int totalBars,
       }
 
       //--- Phase 2: Deep history NEW→OLD with time cutoff
-      int phase1Start  = MathMax(0, Bars - InpMaxBars);
-      int deepEnd      = totalBars - maxFwd - 10;
+      int phase1Start  = MathMax(0, barIndex + 1 - InpMaxBars);
+      int deepEnd      = barIndex - timeBasedMax + 1;
       int deepUpperBound = MathMin(phase1Start, deepEnd);
 
       for(int i = deepUpperBound-1; i >= InpRSIPeriod+10 && moveCount < 500; i--)
@@ -591,16 +602,15 @@ void MeasureOptimalTPRatios(bool isBuy, int barIndex, int totalBars,
          double entryP = iClose(NULL, 0, bs);
          double slDist = atr * GetActiveSLRatio();
          double maxFav = 0;
-         for(int b = i+1; b < i+timeBasedMax && b < deepEnd; b++)
+         for(int b = i+1; b <= i+timeBasedMax && b <= barIndex; b++)
          {
             int fbs = totalBars - 1 - b; if(fbs < 0) break;
             double bH = iHigh(NULL, 0, fbs), bL = iLow(NULL, 0, fbs);
+            if(isBuy  && (entryP - bL) >= slDist) break;
+            if(!isBuy && (bH - entryP) >= slDist) break;
             double fav = isBuy ? (bH - entryP) : (entryP - bL);
             if(fav > maxFav) maxFav = fav;
-            if(isBuy  && (entryP - bL) > slDist) break;
-            if(!isBuy && (bH - entryP) > slDist) break;
          }
-         if(maxFav > 0)
          {
             moveCount++;
             ArrayResize(moveRatios, moveCount, 64);
@@ -613,14 +623,15 @@ void MeasureOptimalTPRatios(bool isBuy, int barIndex, int totalBars,
 
       ArraySort(moveRatios);
       int tgt[3];
-      tgt[0] = MathMax(0, MathMin((int)(moveCount*0.78), moveCount-1));  // was 0.50 (median) -> ~78% historical hit-rate
-      tgt[1] = MathMax(0, MathMin((int)(moveCount*0.88), moveCount-1));  // was 0.75
-      tgt[2] = MathMax(0, MathMin((int)(moveCount*0.95), moveCount-1));  // was 0.90
+      tgt[0] = MathMax(0, MathMin((int)(moveCount*0.35), moveCount-1));
+      tgt[1] = MathMax(0, MathMin((int)(moveCount*0.60), moveCount-1));
+      tgt[2] = MathMax(0, MathMin((int)(moveCount*0.80), moveCount-1));
       tp1Ratio = moveRatios[tgt[0]];
       tp2Ratio = moveRatios[tgt[1]];
       tp3Ratio = moveRatios[tgt[2]];
 
-      tp1Ratio = MathMax(tp1Ratio, GetActiveSLRatio());
+      sampleCount = moveCount; sampleLevel = level;
+      tp1Ratio = MathMax(tp1Ratio, MathMin(GetActiveTPRatio(), GetActiveSLRatio()));
       if(tp2Ratio <= tp1Ratio) tp2Ratio = tp1Ratio * 1.5;
       if(tp3Ratio <= tp2Ratio) tp3Ratio = tp2Ratio * 1.3;
       break; // accepted this level — store into cache below
@@ -631,6 +642,7 @@ void MeasureOptimalTPRatios(bool isBuy, int barIndex, int totalBars,
    // above and the parametric fall-through, so every path populates the cache.
    if(s_tpSlot >= 0)
    {
+      s_tpN[s_tpSlot] = sampleCount; s_tpLevel[s_tpSlot] = sampleLevel;
       s_tpValid[s_tpSlot] = true;
       s_tpV1[s_tpSlot]    = tp1Ratio;
       s_tpV2[s_tpSlot]    = tp2Ratio;
@@ -643,16 +655,18 @@ void MeasureOptimalTPRatios(bool isBuy, int barIndex, int totalBars,
 //| Uses g_outcomes[].mae / matched signal ATR → percentile 80th      |
 //| Fallback to GetActiveSLRatio() when < 15 resolved outcomes        |
 //+------------------------------------------------------------------+
-double MeasureOptimalSLRatio(bool isBuy, int caseNum = 0)
+double MeasureOptimalSLRatio(bool isBuy, int caseNum, datetime decision)
 {
    static int    s_slGen         = -1;
    static int    s_slCachedCount = -1;
    static double s_slCache[20];
    static bool   s_slValid[20];
 
-   if(s_slGen != g_tfGeneration)
+   static datetime lastDecision = 0;
+   if(s_slGen != g_tfGeneration || lastDecision != decision)
    {
       for(int c = 0; c < 20; c++) s_slValid[c] = false;
+      lastDecision = decision;
       s_slGen         = g_tfGeneration;
       s_slCachedCount = g_outcomeCount;
    }
@@ -672,6 +686,7 @@ double MeasureOptimalSLRatio(bool isBuy, int caseNum = 0)
    {
       if(g_outcomes[i].outcome == 0) continue;
       if(g_outcomes[i].isBuy != isBuy) continue;
+      if(g_outcomes[i].outcomeTime <= 0 || g_outcomes[i].outcomeTime > decision) continue;
       if(g_outcomes[i].mae <= 0) continue;
 
       double sigATR = 0;
@@ -723,10 +738,13 @@ static int    s_dynCachedCount = -1;
 static bool   s_dynIsBuy = false;
 static int    s_dynCase = -1;
 
-void _UpdateDynamicCache(bool isBuy, int caseNum)
+void _UpdateDynamicCache(bool isBuy, int caseNum, int barNS)
 {
-   if(s_dynGen != g_tfGeneration)
+   datetime decision = iTime(NULL,0,Bars-1-barNS) + Period()*60;
+   static datetime lastDecision = 0;
+   if(s_dynGen != g_tfGeneration || decision != lastDecision)
    {
+      lastDecision = decision;
       s_dynGen = g_tfGeneration;
       s_dynCachedCount = -1;
    }
@@ -738,9 +756,10 @@ void _UpdateDynamicCache(bool isBuy, int caseNum)
 
    if(InpSLTPMode == SLTP_DYNAMIC || InpSLTPMode == SLTP_EV_OPTIMIZED)
    {
-      s_dynSL = MeasureOptimalSLRatio(isBuy, caseNum);
+      s_dynSL = MeasureOptimalSLRatio(isBuy, caseNum, decision);
       double tp1, tp2, tp3;
-      MeasureOptimalTPRatios(isBuy, 0, Bars, tp1, tp2, tp3, caseNum);
+      int sampleCount, sampleLevel;
+      MeasureOptimalTPRatios(isBuy, barNS, Bars, tp1, tp2, tp3, caseNum, sampleCount, sampleLevel);
       bool tpMeasured = (MathAbs(tp1 - GetActiveTPRatio()) > 0.01);
       if(tpMeasured)
       {
@@ -777,11 +796,12 @@ void CalculateSLTP(bool isBuy, int barNS, double entry,
                    double &outSL, double &outTP1, double &outTP2, double &outTP3,
                    double &outATR, int caseNum = 0)
 {
-   _UpdateDynamicCache(isBuy, caseNum);
+   _UpdateDynamicCache(isBuy, caseNum, barNS);
 
    // Measure optimal TP ratios from actual market data (case-specific, IS-only, NEW→OLD)
    double optTP1, optTP2, optTP3;
-   MeasureOptimalTPRatios(isBuy, barNS, total, optTP1, optTP2, optTP3, caseNum);
+   int sampleCount, sampleLevel;
+   MeasureOptimalTPRatios(isBuy, barNS, total, optTP1, optTP2, optTP3, caseNum, sampleCount, sampleLevel);
 
    // Calculate SL/TP using selected method
    switch(GetActiveSLTPMethod())
@@ -828,10 +848,10 @@ void CalculateSLTP(bool isBuy, int barNS, double entry,
 
    if(measuredApplied && InpSLTPMode != SLTP_FIXED)
    {
-      int minSamp = _TPRatioMinSamples(1, tf);
+      int minSamp = sampleCount;
 
       // Dynamic mode: higher credibility (trust data more)
-      double credBase = (double)minSamp / (minSamp + k_tf);
+      double credBase = (double)minSamp / (minSamp + k_tf) * (sampleLevel == 1 ? 1.0 : (sampleLevel == 2 ? 0.7 : 0.4));
       double credibility = (InpSLTPMode == SLTP_DYNAMIC) ? MathMin(1.0, credBase * 1.5) : MathMin(1.0, credBase);
 
       double b1 = optTP1 * credibility + GetActiveTPRatio() * (1.0 - credibility);
@@ -1142,7 +1162,7 @@ double ValidateSLAgainstVolume(bool isBuy, double currentSL, double entryPrice,
 
 //+------------------------------------------------------------------+
 double MeasureZoneReachProb(bool isBuy, double entryPrice, double zonePrice,
-                             double moveHeight, int maxForward)
+                             double moveHeight, int maxForward, int barIndex)
 {
    if(moveHeight <= 0) return(0.5);
    double retraceLevel = MathAbs(entryPrice - zonePrice) / moveHeight;
@@ -1154,14 +1174,14 @@ double MeasureZoneReachProb(bool isBuy, double entryPrice, double zonePrice,
    for(int s = 0; s < g_signalCount; s++)
    {
       if(g_signals[s].isBuySignal != isBuy) continue;
-      if(g_signals[s].barIndex + timeBasedMax >= Bars) continue;
+      if(g_signals[s].barIndex < 0 || g_signals[s].barIndex + timeBasedMax > barIndex) continue;
       double sigEntry = g_signals[s].entryPrice;
       double sigMove = MathAbs(sigEntry - g_signals[s].stopLoss);
       if(sigMove <= 0) continue;
       double extremePrice = sigEntry;
 
       for(int b = g_signals[s].barIndex + 1;
-          b < g_signals[s].barIndex + timeBasedMax && b < Bars; b++)
+          b <= g_signals[s].barIndex + timeBasedMax && b < Bars; b++)
       {
          int bs = Bars - 1 - b;
          if(bs < 0) break;
@@ -1267,7 +1287,7 @@ void CalculateEntryZones(bool isBuy, int barIndex,
    // and is kept only for per-zone slDistance (lot sizing).
    AnalyzePriceDistribution(isBuy, barIndex, marketEntry, sl,
                              hi, lo, GetActivePriceDistLB(),
-                             maxZones, pullbackPrices, pullbackProbs);
+                             MathMin(maxZones+1,5), pullbackPrices, pullbackProbs);
 
    int bar = totalBars - 1 - barIndex;
    if(bar <= 0) bar =1;                             
@@ -1290,9 +1310,9 @@ void CalculateEntryZones(bool isBuy, int barIndex,
       if(atrRatio > 1.5) adaptiveMax = MathMin(maxZones + 1, 5);
       if(atrRatio < 0.5) adaptiveMax = MathMax(2, maxZones - 1);
    }
-   adaptiveMax = MathMin(adaptiveMax, maxZones);
 
-   double edge = MeasureEdgeFromHistory(0, isBuy, maxFwd, orange, bbUp, bbLo);
+
+   double edge = MeasureEdgeFromHistory(0, isBuy, maxFwd, orange, bbUp, bbLo, barIndex);
 
    double shares[];
    CalculateRiskShares(adaptiveMax, shares);
@@ -1336,7 +1356,7 @@ void CalculateEntryZones(bool isBuy, int barIndex,
          rawReach = pullbackProbs[z - 1];
       else
          rawReach = MeasureZoneReachProb(
-            isBuy, marketEntry, g_entryZones[z].price, moveHeight, maxFwd);
+            isBuy, marketEntry, g_entryZones[z].price, moveHeight, maxFwd, barIndex);
 
       // Distance decay: zones farther from entry are harder to reach.
       // Exponential decay: distFraction=0 (at entry) → decay=1.0 (no reduction)
@@ -1392,17 +1412,6 @@ void CalculateEntryZones(bool isBuy, int barIndex,
       g_entryZones[z].riskShare = (z < ArraySize(shares)) ? shares[z] : 0;
    }
 
-   if(g_recommendedZoneCount < 2)
-   {
-      for(int z = 0; z < adaptiveMax && g_recommendedZoneCount < 2; z++)
-      {
-         if(g_entryZones[z].isValid && !g_entryZones[z].isRecommended)
-         {
-            g_entryZones[z].isRecommended = true;
-            g_recommendedZoneCount++;
-         }
-      }
-   }
 
    double totalRecShare = 0;
    for(int z = 0; z < adaptiveMax; z++)

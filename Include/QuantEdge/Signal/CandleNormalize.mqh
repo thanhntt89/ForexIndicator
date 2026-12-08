@@ -56,7 +56,7 @@ bool ShouldNormalizeH4()
    // MTF H4/D1 slots on any chart TF are handled by g_gmtMTFNormNeeded.
    if(Period() != TF_H4 && Period() != TF_D1) return(false);
 
-   int gmtOff = (InpForceGMTOffset != -99) ? InpForceGMTOffset : GetBrokerGMTOffset();
+   int gmtOff = GetHistoricalBrokerGMTOffset(TimeCurrent());
    g_gmtBrokerOffset = gmtOff;
 
    if(InpGMTNormalize == 0) return(false);
@@ -103,7 +103,7 @@ void BuildNormalizedH4Candles()
       return;
    g_normLastH1Time = curH1Time;
 
-   int gmtOff = (InpForceGMTOffset != -99) ? InpForceGMTOffset : GetBrokerGMTOffset();
+   int gmtOff = GetHistoricalBrokerGMTOffset(TimeCurrent());
    if(gmtOff == 0)
    {
       g_normH4Count = 0;
@@ -142,7 +142,7 @@ void BuildNormalizedH4Candles()
    g_normH4Count = 0;
    datetime prevBoundary = 0;
 
-   for(int i = h1Got - 1; i >= 0; i--)
+   for(int i = h1Got - 1; i >= 1; i--)
    {
       datetime h1Time  = h1r[i].time;
       double   h1Open  = h1r[i].open;
@@ -152,7 +152,7 @@ void BuildNormalizedH4Candles()
 
       if(h1Time == 0 || h1Open == 0) continue;
 
-      datetime boundary = GetGMT0_H4Boundary(h1Time, gmtOff);
+      datetime boundary = GetGMT0_H4Boundary(h1Time, GetHistoricalBrokerGMTOffset(h1Time));
 
       if(boundary != prevBoundary)
       {
@@ -247,44 +247,17 @@ void ComputeNormalizedRSI()
 //+------------------------------------------------------------------+
 int GetNormH4Shift(datetime brokerBarTime)
 {
-   if(g_normH4Count <= 0) return(-1);
-
-   int gmtOff = (InpForceGMTOffset != -99) ? InpForceGMTOffset : GetBrokerGMTOffset();
-   // Use last H1 bar time within this H4 bar (+3h) to map broker H4 open time
-   // to the correct UTC H4 block. Broker H4 bars may use midnight alignment
-   // (e.g. 00,04,08,12,16,20 broker time) instead of UTC H4 alignment.
-   // The last H1 bar (H4open+3h) always falls within the UTC H4 block that
-   // contains the broker H4 bar's close, giving the correct 1:1 mapping.
-   datetime target = GetGMT0_H4Boundary(brokerBarTime + 3*3600, gmtOff);
-
-   // Binary search (g_normH4 is sorted ascending by openTime)
-   int lo = 0, hi = g_normH4Count - 1, result = -1;
+   datetime decision = GetUTCDatetime(brokerBarTime) + 14400;
+   datetime nowUTC = GetUTCDatetime(TimeCurrent());
+   if(decision > nowUTC) decision = nowUTC;
+   int lo = 0, hi = g_normH4Count - 1;
    while(lo <= hi)
    {
       int mid = (lo + hi) / 2;
-      if(g_normH4[mid].openTime == target)
-      {
-         result = mid;
-         break;
-      }
-      else if(g_normH4[mid].openTime < target)
-         lo = mid + 1;
-      else
-         hi = mid - 1;
+      if(g_normH4[mid].openTime + 14400 <= decision) lo = mid + 1;
+      else hi = mid - 1;
    }
-
-   if(result < 0)
-   {
-      // Nearest match: use the bar just before target
-      if(hi >= 0 && hi < g_normH4Count)
-         result = hi;
-      else
-         return(-1);
-   }
-
-   // Convert ascending index to shift (0=newest)
-   int shift = g_normH4Count - 1 - result;
-   return(shift);
+   return(hi < 0 ? -1 : g_normH4Count - 1 - hi);
 }
 
 //+------------------------------------------------------------------+
@@ -394,34 +367,17 @@ void ComputeNormalizedD1RSI()
 //+------------------------------------------------------------------+
 int GetNormD1Shift(datetime brokerBarTime)
 {
-   if(g_normD1Count <= 0) return(-1);
-
-   int gmtOff = (InpForceGMTOffset != -99) ? InpForceGMTOffset : GetBrokerGMTOffset();
-   // Use midpoint of broker D1 bar (+12h) so we land in the UTC day that
-   // contains the majority of this broker D1 bar's data. Without this,
-   // midnight-aligned broker D1 at 00:00 converts to UTC 21:00 prev day
-   // and floors to the wrong UTC day.
-   datetime utcTime = brokerBarTime + 12*3600 - gmtOff * 3600;
-   datetime target = utcTime - (utcTime % 86400);
-
-   int lo = 0, hi = g_normD1Count - 1, result = -1;
+   datetime decision = GetUTCDatetime(brokerBarTime) + 86400;
+   datetime nowUTC = GetUTCDatetime(TimeCurrent());
+   if(decision > nowUTC) decision = nowUTC;
+   int lo = 0, hi = g_normD1Count - 1;
    while(lo <= hi)
    {
       int mid = (lo + hi) / 2;
-      if(g_normD1[mid].openTime == target)      { result = mid; break; }
-      else if(g_normD1[mid].openTime < target)  lo = mid + 1;
-      else                                      hi = mid - 1;
+      if(g_normD1[mid].openTime + 86400 <= decision) lo = mid + 1;
+      else hi = mid - 1;
    }
-
-   if(result < 0)
-   {
-      if(hi >= 0 && hi < g_normD1Count)
-         result = hi;
-      else
-         return(-1);
-   }
-
-   return(g_normD1Count - 1 - result);
+   return(hi < 0 ? -1 : g_normD1Count - 1 - hi);
 }
 
 //+------------------------------------------------------------------+

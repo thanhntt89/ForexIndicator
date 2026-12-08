@@ -1,3 +1,8 @@
+param(
+    [switch]$MT4BuildOnly,
+    [switch]$Deploy
+)
+
 # ============================================
 # 1. CONFIGURATION
 # ============================================
@@ -31,6 +36,31 @@ $EATempLogFile5 = Join-Path $BuildDir "temp_ea_compile5.log"
 $MetaEditor = "C:\Program Files (x86)\MetaTrader 4 EXNESS\metaeditor.exe"
 $MetaEditor5 = "C:\Program Files\TF Global Markets MetaTrader 5 Terminal\MetaEditor64.exe"
 $AppDataPath = "$env:USERPROFILE\AppData\Roaming\MetaQuotes\Terminal"
+
+if ($MT4BuildOnly) {
+    $ErrorActionPreference = "Stop"
+    if (!(Test-Path -LiteralPath $MetaEditor)) { throw "MT4 MetaEditor not found: $MetaEditor" }
+    $Stage = Join-Path $BuildDir ("MT4_" + (Get-Date -Format "yyyyMMdd_HHmmss_fff"))
+    New-Item -ItemType Directory -Path $Stage -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $ProjectRoot "Include") -Destination $Stage -Recurse
+    foreach ($Source in @($SourceFile, $EASourceFile)) {
+        $Name = [IO.Path]::GetFileNameWithoutExtension($Source)
+        $StagedSource = Join-Path $Stage "$Name.mq4"
+        $Output = Join-Path $Stage "$Name.ex4"
+        $CompileLog = Join-Path $Stage "$Name.log"
+        Copy-Item -LiteralPath $Source -Destination $StagedSource
+        $Arguments = @("/compile:`"$StagedSource`"", "/inc:`"$Stage`"", "/log:`"$CompileLog`"")
+        Start-Process -FilePath $MetaEditor -ArgumentList $Arguments -WindowStyle Hidden -Wait
+        if (!(Test-Path -LiteralPath $CompileLog)) { throw "No compiler log for $Name" }
+        $Result = Get-Content -LiteralPath $CompileLog -Raw
+        if ($Result -notmatch "Result:\s+0\s+errors" -or !(Test-Path -LiteralPath $Output)) {
+            Write-Host $Result
+            throw "MT4 compilation failed: $Name"
+        }
+        Write-Host "$Name - $($Matches[0]) - $Output"
+    }
+    exit 0
+}
 
 # ============================================
 # 2. SYNC INCLUDES TO ALL TERMINALS
@@ -139,8 +169,7 @@ $BuildName = "${IndicatorName}_v${Version}_$Timestamp.ex4"
 $BuildOutput = Join-Path $BuildDir $BuildName
 
 Write-Host "Compiling $IndicatorName (MT4)..." -ForegroundColor Yellow
-& "$MetaEditor" /compile:"$SourceFile" /log:"$TempLogFile" | Out-Null
-Start-Sleep -Seconds 5
+Start-Process -FilePath $MetaEditor -ArgumentList @("/compile:`"$SourceFile`"", "/log:`"$TempLogFile`"") -WindowStyle Hidden -Wait
 
 if (!(Test-Path $TempLogFile)) { Write-Error "MT4 Compiler did not produce a log."; exit 7 }
 $LogContent = Get-Content $TempLogFile -Raw
@@ -173,8 +202,7 @@ $BuildName5 = "${IndicatorName}_v${Version}_$Timestamp.ex5"
 $BuildOutput5 = Join-Path $BuildDir $BuildName5
 
 Write-Host "Compiling $IndicatorName (MT5)..." -ForegroundColor Yellow
-& "$MetaEditor5" /compile:"$SourceFile5" /log:"$TempLogFile5" | Out-Null
-Start-Sleep -Seconds 5
+Start-Process -FilePath $MetaEditor5 -ArgumentList @("/compile:`"$SourceFile5`"", "/log:`"$TempLogFile5`"") -WindowStyle Hidden -Wait
 
 if (!(Test-Path $TempLogFile5)) { Write-Error "MT5 Compiler did not produce a log."; exit 7 }
 $LogContent5 = Get-Content $TempLogFile5 -Raw
@@ -207,8 +235,7 @@ $EABuildName = "${EAName}_v${Version}_$Timestamp.ex4"
 $EABuildOutput = Join-Path $BuildDir $EABuildName
 
 Write-Host "Compiling $EAName (MT4)..." -ForegroundColor Yellow
-& "$MetaEditor" /compile:"$EASourceFile" /log:"$EATempLogFile" | Out-Null
-Start-Sleep -Seconds 5
+Start-Process -FilePath $MetaEditor -ArgumentList @("/compile:`"$EASourceFile`"", "/log:`"$EATempLogFile`"") -WindowStyle Hidden -Wait
 
 if (!(Test-Path $EATempLogFile)) { Write-Error "MT4 Compiler did not produce a log for EA."; exit 7 }
 $EALogContent = Get-Content $EATempLogFile -Raw
@@ -241,8 +268,7 @@ $EABuildName5 = "${EAName}_v${Version}_$Timestamp.ex5"
 $EABuildOutput5 = Join-Path $BuildDir $EABuildName5
 
 Write-Host "Compiling $EAName (MT5)..." -ForegroundColor Yellow
-& "$MetaEditor5" /compile:"$EASourceFile5" /log:"$EATempLogFile5" | Out-Null
-Start-Sleep -Seconds 5
+Start-Process -FilePath $MetaEditor5 -ArgumentList @("/compile:`"$EASourceFile5`"", "/log:`"$EATempLogFile5`"") -WindowStyle Hidden -Wait
 
 if (!(Test-Path $EATempLogFile5)) { Write-Error "MT5 Compiler did not produce a log for EA."; exit 7 }
 $EALogContent5 = Get-Content $EATempLogFile5 -Raw

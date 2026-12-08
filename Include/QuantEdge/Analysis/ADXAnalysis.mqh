@@ -253,8 +253,8 @@ void RefreshADXData()
 //+------------------------------------------------------------------+
 void PublishADXGateState()
 {
-   if(!InpUseADXFilter) return;
-   GlobalVariableSet("QE_ADXGatePassed_" + Symbol(), IsADXGatePassed(1) ? 1.0 : 0.0);
+   if(!InpUseADXFilter || !QEIsPrimaryWriter(InpEAMode)) return;
+   GlobalVariableSet("QE_ADXGatePassed_" + QEGVScope(), IsADXGatePassed(1) ? 1.0 : 0.0);
 }
 
 #endif

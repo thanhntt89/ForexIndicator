@@ -1,4 +1,4 @@
-﻿//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //|                                                   Globals.mqh      |
 //|                         QuantEdge - Global Variables             |
 //+------------------------------------------------------------------+
@@ -136,6 +136,7 @@ void StoreSignal(datetime t, int barIdx, int caseNum, bool isBuy,
    g_signalCount++;
    ArrayResize(g_signals, g_signalCount, 128);
    int idx = g_signalCount - 1;
+   ZeroMemory(g_signals[idx]);
    g_signals[idx].signalTime    = t;
    // [ISSUE #4 FIX] Compute and store UTC-normalized time at signal creation.
    // NormalizeCandleToUTC converts broker local time → UTC → snaps to standard
@@ -211,6 +212,7 @@ struct SignalOutcome
    double   entryPrice;
    double   stopLoss;
    double   takeProfit1;
+   double   spreadAtSignal;  // Historical Ask approximation for SELL
    int      outcome;        // 1=TP1 hit, -1=SL hit, -2=Reversal, 0=pending
    datetime outcomeTime;
    double   mfe;            // Max Favorable Excursion from entry price

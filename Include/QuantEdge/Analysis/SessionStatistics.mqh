@@ -1,4 +1,4 @@
-﻿//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //|                                         SessionStatistics.mqh      |
 //|                         QuantEdge - Time-of-Day Win Rate         |
 //|                                                                    |
@@ -244,6 +244,7 @@ void TrackSignalForSession(datetime signalTime, int caseNum, bool isBuy,
    // which reads from g_outcomes[].sessionBlock set at outcome-resolve time.
    g_outcomes[idx].sessionBlock = GetSessionBlock(signalTime);
    g_outcomes[idx].entryPrice   = entryPrice;
+   g_outcomes[idx].spreadAtSignal = MathMax(0.0, MarketInfo(Symbol(), MODE_SPREAD) * _Point);
    g_outcomes[idx].stopLoss     = sl;
    g_outcomes[idx].takeProfit1  = tp1;
    g_outcomes[idx].outcome      = 0;  // Pending
@@ -269,75 +270,48 @@ void CheckPendingOutcomes()
    bool cpNewBar = (curBarTime != s_cpLastBarTime);
    if(cpNewBar) s_cpLastBarTime = curBarTime;
 
+   double bid = MarketInfo(Symbol(), MODE_BID);
+   double ask = MarketInfo(Symbol(), MODE_ASK);
    for(int i = 0; i < g_outcomeCount; i++)
    {
-      if(g_outcomes[i].outcome != 0) continue;
-
-      if(!cpNewBar)
+      if(g_outcomes[i].outcome != 0 || curBarTime <= g_outcomes[i].signalTime) continue;
+      int firstShift = 0;
+      if(cpNewBar)
       {
-         double barHigh = iHigh(NULL, 0, 0);
-         double barLow  = iLow(NULL, 0, 0);
-         if(g_outcomes[i].isBuy)
-         {
-            double favor = barHigh - g_outcomes[i].entryPrice;
-            double advers= g_outcomes[i].entryPrice - barLow;
-            if(favor  > g_outcomes[i].mfe) g_outcomes[i].mfe = favor;
-            if(advers > g_outcomes[i].mae) g_outcomes[i].mae = advers;
-            if(barLow <= g_outcomes[i].stopLoss)
-            { g_outcomes[i].outcome = -1; g_outcomes[i].outcomeTime = curBarTime; }
-            else if(barHigh >= g_outcomes[i].takeProfit1)
-            { g_outcomes[i].outcome = 1; g_outcomes[i].outcomeTime = curBarTime; }
-         }
-         else
-         {
-            double favor = g_outcomes[i].entryPrice - barLow;
-            double advers= barHigh - g_outcomes[i].entryPrice;
-            if(favor  > g_outcomes[i].mfe) g_outcomes[i].mfe = favor;
-            if(advers > g_outcomes[i].mae) g_outcomes[i].mae = advers;
-            if(barHigh >= g_outcomes[i].stopLoss)
-            { g_outcomes[i].outcome = -1; g_outcomes[i].outcomeTime = curBarTime; }
-            else if(barLow <= g_outcomes[i].takeProfit1)
-            { g_outcomes[i].outcome = 1; g_outcomes[i].outcomeTime = curBarTime; }
-         }
-         continue;
+         int sigShift = iBarShift(NULL, 0, g_outcomes[i].signalTime, false);
+         if(sigShift < 1) continue;
+         firstShift = sigShift - 1;
       }
-
-      int sigBarShift = iBarShift(NULL, 0, g_outcomes[i].signalTime, false);
-      if(sigBarShift < 0) continue;
-
-      for(int b = sigBarShift - 1; b >= 0; b--)
+      for(int b = firstShift; b >= 0; b--)
       {
-         double barHigh = iHigh(NULL, 0, b);
-         double barLow  = iLow(NULL, 0, b);
-
-         if(g_outcomes[i].isBuy)
+         bool buy = g_outcomes[i].isBuy;
+         double high, low;
+         if(b == 0)
          {
-            double favor = barHigh - g_outcomes[i].entryPrice;
-            double advers= g_outcomes[i].entryPrice - barLow;
-            if(favor  > g_outcomes[i].mfe) g_outcomes[i].mfe = favor;
-            if(advers > g_outcomes[i].mae) g_outcomes[i].mae = advers;
+            high = buy ? bid : ask;
+            low = high;
          }
          else
          {
-            double favor = g_outcomes[i].entryPrice - barLow;
-            double advers= barHigh - g_outcomes[i].entryPrice;
-            if(favor  > g_outcomes[i].mfe) g_outcomes[i].mfe = favor;
-            if(advers > g_outcomes[i].mae) g_outcomes[i].mae = advers;
+            double spread = buy ? 0.0 : g_outcomes[i].spreadAtSignal;
+            high = iHigh(NULL, 0, b);
+            low  = iLow(NULL, 0, b);
+            if(low <= 0 || high < low) continue;
+            high += spread;
+            low += spread;
          }
-
-         if(g_outcomes[i].isBuy)
+         if(low <= 0) continue;
+         double entry = g_outcomes[i].entryPrice;
+         g_outcomes[i].mfe = MathMax(g_outcomes[i].mfe, buy ? high - entry : entry - low);
+         g_outcomes[i].mae = MathMax(g_outcomes[i].mae, buy ? entry - low : high - entry);
+         bool stop = buy ? low <= g_outcomes[i].stopLoss : high >= g_outcomes[i].stopLoss;
+         bool target = buy ? high >= g_outcomes[i].takeProfit1 : low <= g_outcomes[i].takeProfit1;
+         if(stop || target)
          {
-            if(barLow <= g_outcomes[i].stopLoss)
-            { g_outcomes[i].outcome = -1; g_outcomes[i].outcomeTime = iTime(NULL, 0, b); break; }
-            if(barHigh >= g_outcomes[i].takeProfit1)
-            { g_outcomes[i].outcome = 1; g_outcomes[i].outcomeTime = iTime(NULL, 0, b); break; }
-         }
-         else
-         {
-            if(barHigh >= g_outcomes[i].stopLoss)
-            { g_outcomes[i].outcome = -1; g_outcomes[i].outcomeTime = iTime(NULL, 0, b); break; }
-            if(barLow <= g_outcomes[i].takeProfit1)
-            { g_outcomes[i].outcome = 1; g_outcomes[i].outcomeTime = iTime(NULL, 0, b); break; }
+            // Closed OHLC cannot order two touches. Count SL first in that case.
+            g_outcomes[i].outcome = stop ? -1 : 1;
+            g_outcomes[i].outcomeTime = iTime(NULL, 0, b);
+            break;
          }
       }
    }
@@ -489,7 +463,7 @@ void LoadSessionStatsFromOutcomesCSV()
          string outTimeStr = FileReadString(fh);    // 4: OUTCOME_TIME
          FileReadString(fh);                        // 5: EXIT_PRICE (skip)
          FileReadString(fh);                        // 6: BARS_HELD (skip)
-         FileReadString(fh);                        // 7: REASON (skip)
+         string reason = FileReadString(fh);        // 7: label convention
          string mfeStr     = FileReadString(fh);    // 8: MFE
          string maeStr     = FileReadString(fh);    // 9: MAE
          while(!FileIsLineEnding(fh) && !FileIsEnding(fh)) FileReadString(fh);
@@ -507,6 +481,9 @@ void LoadSessionStatsFromOutcomesCSV()
          datetime st = 0;
          if(!ParseOutcomeSignalID(signalId, cn, blk, ib, st)) continue;
 
+         // Legacy SELL labels used Bid. Let available chart history resolve them again.
+         if(!ib && outcomeCode != -2 && reason != "TP1_HIT_ASK" && reason != "SL_HIT_ASK") continue;
+
          // Append as pre-resolved entry (dedup in TrackSignalForSession prevents double-count)
          g_outcomeCount++;
          // [PERF-FIX P2-4] Reserve 64 extra slots during CSV bulk load to avoid O(n) per row
@@ -516,6 +493,7 @@ void LoadSessionStatsFromOutcomesCSV()
          g_outcomes[idx].caseNumber   = cn;
          g_outcomes[idx].isBuy        = ib;
          g_outcomes[idx].sessionBlock = blk;
+         g_outcomes[idx].spreadAtSignal = 0;
          g_outcomes[idx].entryPrice   = 0;
          g_outcomes[idx].stopLoss     = 0;
          g_outcomes[idx].takeProfit1  = 0;
@@ -609,11 +587,11 @@ bool LoadSessionStatsBinary()
 //   v1 = 0x52534901 (RSI\x01): struct gốc không có signalTimeUTC
 //   v2 = 0x52534902 (RSI\x02): thêm signalTimeUTC (datetime = 8 bytes) — ISSUE #4 FIX
 //   v3 = 0x52534903 (RSI\x03): thêm predictedProb (double = 8 bytes) — Brier calibration
-#define SIG_BINARY_MAGIC 0x52534903
+#define SIG_BINARY_MAGIC 0x52534904  // SELL outcomes use Ask
 
 void SaveSignalsBinary()
 {
-   if(IsBacktestMode() || g_signalCount == 0) return;
+   if(IsBacktestMode() || g_signalCount == 0 || !QEIsPrimaryWriter(InpEAMode)) return;
    int fh = FileOpen(SIG_GetBinaryPath(), FILE_WRITE|FILE_BIN);
    if(fh == INVALID_HANDLE) return;
    // Write version magic + struct size as header for forward/backward compat detection
@@ -634,7 +612,7 @@ void SaveSignalsBinary()
 //| duplicates). Only signals with a cached sim outcome are loaded     |
 //| (barIndex will be set to -1; ProbabilityEngine guards this).       |
 //+------------------------------------------------------------------+
-void LoadAndMergeSignalsBinary()
+void LoadAndMergeSignalsBinary(datetime windowStartTime = 0)
 {
    if(IsBacktestMode()) return;
    int fh = FileOpen(SIG_GetBinaryPath(), FILE_READ|FILE_BIN);
@@ -646,14 +624,18 @@ void LoadAndMergeSignalsBinary()
    // File với struct khác size (thêm/bớt field) → structSize mismatch → reject.
    int magic      = FileReadInteger(fh);
    int structSize = FileReadInteger(fh);
-   if(magic != SIG_BINARY_MAGIC || structSize != (int)sizeof(SignalData))
+   bool legacyBidLabels = (magic == 0x52534903);
+   if((magic != SIG_BINARY_MAGIC && !legacyBidLabels) || structSize != (int)sizeof(SignalData))
    {
       FileClose(fh);
-      // Xóa file stale để tránh lần sau load lại — sẽ được rebuild tự động sau OnDeinit.
-      FileDelete(SIG_GetBinaryPath());
-      Print("[SIG-BIN] Stale binary (magic=", IntegerToString(magic, 8, 16),
-            " size=", structSize, " expected=", sizeof(SignalData),
-            ") — deleted, will rebuild on next session.");
+      if(QEIsPrimaryWriter(InpEAMode))
+      {
+         // Xóa file stale để tránh lần sau load lại — sẽ được rebuild tự động sau OnDeinit.
+         FileDelete(SIG_GetBinaryPath());
+         Print("[SIG-BIN] Stale binary (magic=", IntegerToString(magic, 8, 16),
+               " size=", structSize, " expected=", sizeof(SignalData),
+               ") — deleted, will rebuild on next session.");
+      }
       return;
    }
 
@@ -666,21 +648,44 @@ void LoadAndMergeSignalsBinary()
    for(int i = 0; i < savedCount; i++)
    {
       if(FileReadStruct(fh, saved[i]) != (uint)sizeof(SignalData)) break;
+      if(legacyBidLabels && !saved[i].isBuySignal) saved[i].simCachedTP = 99;
       readOk++;
    }
    FileClose(fh);
    if(readOk == 0) return;
 
    // Only accept signals older than the current scan window start.
-   datetime cutoff = (g_signalCount > 0) ? g_signals[0].signalTime : TimeCurrent();
+   datetime cutoff = (g_signalCount > 0) ? g_signals[0].signalTime
+                   : ((windowStartTime > 0) ? windowStartTime : TimeCurrent());
+   if(windowStartTime > 0 && windowStartTime < cutoff)
+      cutoff = windowStartTime;
 
-   // Count qualifying old signals: older than cutoff AND outcome already cached.
+   // Count qualifying old signals: older than cutoff, outcome cached, and not duplicated.
    // barIndex from the old session is stale; ProbabilityEngine skips simulation
    // for signals where barIndex==-1 and simCachedTP==99.
    int oldCount = 0;
+   bool acceptMask[];
+   ArrayResize(acceptMask, readOk);
    for(int i = 0; i < readOk; i++)
-      if(saved[i].signalTime < cutoff && saved[i].simCachedTP != 99)
+   {
+      acceptMask[i] = false;
+      if(saved[i].signalTime >= cutoff || saved[i].simCachedTP == 99) continue;
+      bool dup = false;
+      for(int e = 0; e < g_signalCount; e++)
+      {
+         if(g_signals[e].signalTime == saved[i].signalTime &&
+            g_signals[e].isBuySignal == saved[i].isBuySignal)
+         {
+            dup = true;
+            break;
+         }
+      }
+      if(!dup)
+      {
+         acceptMask[i] = true;
          oldCount++;
+      }
+   }
 
    if(oldCount == 0) return;
 
@@ -695,7 +700,7 @@ void LoadAndMergeSignalsBinary()
    int pos = 0;
    for(int i = 0; i < readOk; i++)
    {
-      if(saved[i].signalTime < cutoff && saved[i].simCachedTP != 99)
+      if(acceptMask[i])
       {
          g_signals[pos]          = saved[i];
          g_signals[pos].barIndex = -1;  // stale; ProbabilityEngine must not access bar arrays

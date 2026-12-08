@@ -47,7 +47,7 @@ void OnNewSignal(const SignalData &sig)
    int sessBlock = GetSessionBlock(sig.signalTime);
    string sessName = SL_GetSessionName(sessBlock);
 
-   for(int z = 0; z < g_validZoneCount; z++)
+   for(int z = 0; z < 5; z++)
    {
       if(!g_entryZones[z].isValid) continue;
 
@@ -62,22 +62,10 @@ void OnNewSignal(const SignalData &sig)
       vp.isBuy         = sig.isBuySignal;
       vp.sessionName   = sessName;
 
-      double slDist  = g_entryZones[z].slDistance;
-      double tp1Dist = g_entryZones[z].tp1Distance;
-      if(vp.isBuy)
-      {
-         vp.stopLoss    = vp.entryPrice - slDist;
-         vp.takeProfit1 = vp.entryPrice + tp1Dist;
-         vp.takeProfit2 = vp.entryPrice + tp1Dist * g_cfgTP2Mult;
-         vp.takeProfit3 = vp.entryPrice + tp1Dist * g_cfgTP3Mult;
-      }
-      else
-      {
-         vp.stopLoss    = vp.entryPrice + slDist;
-         vp.takeProfit1 = vp.entryPrice - tp1Dist;
-         vp.takeProfit2 = vp.entryPrice - tp1Dist * g_cfgTP2Mult;
-         vp.takeProfit3 = vp.entryPrice - tp1Dist * g_cfgTP3Mult;
-      }
+      vp.stopLoss = sig.stopLoss;
+      vp.takeProfit1 = sig.takeProfit1;
+      vp.takeProfit2 = sig.takeProfit2;
+      vp.takeProfit3 = sig.takeProfit3;
 
       if(z == 0)
       {

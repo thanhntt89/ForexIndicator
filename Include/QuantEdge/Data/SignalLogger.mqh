@@ -1,4 +1,4 @@
-﻿//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //|                                            SignalLogger.mqh        |
 //|                         QuantEdge - Signal Logging to CSV       |
 //|                                                                    |
@@ -153,7 +153,7 @@ int SL_GetTimeInSessionMin(datetime signalTime, int sessionBlock)
 
 // Check if a TP level was hit between fromBarNS and toBarNS (inclusive).
 // barNS = bar number from most-recent (0=current), same as Bars-1-i convention.
-int SL_CheckTPHit(bool isBuy, double tpLevel, int fromBarNS, int toBarNS)
+int SL_CheckTPHit(bool isBuy, double tpLevel, int fromBarNS, int toBarNS, double spread)
 {
    if(tpLevel <= 0) return(0);
    int lo = MathMin(fromBarNS, toBarNS);
@@ -162,7 +162,7 @@ int SL_CheckTPHit(bool isBuy, double tpLevel, int fromBarNS, int toBarNS)
    {
       if(bs < 0 || bs >= Bars) continue;
       if(isBuy  && iHigh(NULL, 0, bs) >= tpLevel) return(1);
-      if(!isBuy && iLow(NULL, 0, bs)  <= tpLevel) return(1);
+      if(!isBuy && iLow(NULL, 0, bs) + spread <= tpLevel) return(1);
    }
    return(0);
 }
@@ -336,7 +336,7 @@ void LoggerInit(bool fullReset)
    FolderCreate(InpLogFolder);  // create subfolder inside MQL4/Files/ if absent
    s_loggerReady = true;
 
-   if(fullReset)
+   if(fullReset && QEIsPrimaryWriter(InpEAMode))
    {
       string sigPath = SL_GetSignalPath();
       string outPath = SL_GetOutcomePath();
@@ -383,7 +383,7 @@ void LogSignalEntry(datetime signalTime,
                     bool     autoConfig,
                     int      timeInSessionMin)
 {
-   if(!InpEnableSignalLog || !s_loggerReady || IsBacktestMode()) return;
+   if(!InpEnableSignalLog || !s_loggerReady || IsBacktestMode() || !QEIsPrimaryWriter(InpEAMode)) return;
 
    double slDist     = MathAbs(entry - sl);
    double tp1Dist    = MathAbs(tp1 - entry);
@@ -433,7 +433,7 @@ void LogSignalEntry(datetime signalTime,
 //+------------------------------------------------------------------+
 void LogOutcomePending(datetime signalTime, int caseNum, bool isBuy)
 {
-   if(!InpEnableSignalLog || !s_loggerReady || IsBacktestMode()) return;
+   if(!InpEnableSignalLog || !s_loggerReady || IsBacktestMode() || !QEIsPrimaryWriter(InpEAMode)) return;
 
    string row = SL_BuildSignalID(caseNum, isBuy, signalTime) + ","
               + Symbol()               + ","
@@ -461,11 +461,11 @@ void LogOutcomeResolved(datetime signalTime,
                         int      tp3Hit,
                         double   plPips)
 {
-   if(!InpEnableSignalLog || !s_loggerReady || IsBacktestMode()) return;
+   if(!InpEnableSignalLog || !s_loggerReady || IsBacktestMode() || !QEIsPrimaryWriter(InpEAMode)) return;
 
    string outcomeStr, reason;
-   if(outcome == 1)       { outcomeStr = "TP1";      reason = "TP1_HIT";       }
-   else if(outcome == -1) { outcomeStr = "SL";       reason = "SL_HIT";        }
+   if(outcome == 1)       { outcomeStr = "TP1";      reason = isBuy ? "TP1_HIT" : "TP1_HIT_ASK";       }
+   else if(outcome == -1) { outcomeStr = "SL";       reason = isBuy ? "SL_HIT" : "SL_HIT_ASK";        }
    else if(outcome == -2) { outcomeStr = "REVERSAL"; reason = "COUNTER_SIGNAL";}
    else                   { outcomeStr = "UNKNOWN";  reason = "UNKNOWN";       }
 
@@ -516,16 +516,12 @@ void CheckAndLogNewlyResolved()
             / (double)PeriodSeconds(PERIOD_CURRENT));
 
       // Giá exit = giá tại outcomeTime
-      double exitPrice = 0;
       int outShift = iBarShift(NULL, 0, g_outcomes[i].outcomeTime, false);
-      if(outShift >= 0)
-         exitPrice = (g_outcomes[i].isBuy)
-                     ? iHigh(NULL, 0, outShift)   // BUY hit TP = high
-                     : iLow(NULL, 0, outShift);   // SELL hit TP = low
-      if(g_outcomes[i].outcome == -1)
-         exitPrice = (g_outcomes[i].isBuy)
-                     ? iLow(NULL, 0, outShift)    // BUY hit SL = low
-                     : iHigh(NULL, 0, outShift);  // SELL hit SL = high
+      double exitPrice = g_outcomes[i].outcome == 1 ? g_outcomes[i].takeProfit1
+                       : g_outcomes[i].outcome == -1 ? g_outcomes[i].stopLoss : 0;
+      if(g_outcomes[i].outcome == -2 && outShift >= 0)
+         exitPrice = g_outcomes[i].isBuy ? iHigh(NULL, 0, outShift)
+                                        : iLow(NULL, 0, outShift) + g_outcomes[i].spreadAtSignal;
 
       // TP2/TP3 hit detection — look up matching signal for TP2/TP3 levels
       int tp2Hit = 0, tp3Hit = 0;
@@ -537,14 +533,14 @@ void CheckAndLogNewlyResolved()
          // Scan from signal bar+1 to outcome bar (inclusive) for TP2/TP3
          int sigBS  = Bars - 1 - g_signals[s].barIndex;
          int outBS  = (outShift >= 0) ? outShift : 0;
-         int scanLo = MathMin(sigBS - 1, outBS);  // bar shifts go from sigBS-1 down
+         int scanLo = sigBS - 1;  // bar shifts go from sigBS-1 down
          int scanHi = outBS;
-         if(scanLo >= 0)
+         if(outShift >= 0 && scanLo >= scanHi)
          {
             tp2Hit = SL_CheckTPHit(g_signals[s].isBuySignal,
-                                   g_signals[s].takeProfit2, scanHi, scanLo);
+                                   g_signals[s].takeProfit2, scanHi, scanLo, g_outcomes[i].spreadAtSignal);
             tp3Hit = SL_CheckTPHit(g_signals[s].isBuySignal,
-                                   g_signals[s].takeProfit3, scanHi, scanLo);
+                                   g_signals[s].takeProfit3, scanHi, scanLo, g_outcomes[i].spreadAtSignal);
          }
          plPips = SL_CalcPLPips(g_outcomes[i].isBuy,
                                 g_outcomes[i].entryPrice, exitPrice);
@@ -591,7 +587,7 @@ void LogScoringSnapshot(datetime signalTime, int caseNum, bool isBuy,
                         double macdSlope = 0.0,
                         double us10yTrend = 0.0)
 {
-   if(!InpEnableSignalLog || !s_loggerReady || IsBacktestMode()) return;
+   if(!InpEnableSignalLog || !s_loggerReady || IsBacktestMode() || !QEIsPrimaryWriter(InpEAMode)) return;
 
    string row = SL_BuildSignalID(caseNum, isBuy, signalTime) + ","
               + IntegerToString(score)             + ","
@@ -629,7 +625,7 @@ void LogScoringSnapshot(datetime signalTime, int caseNum, bool isBuy,
 //+------------------------------------------------------------------+
 void FlushLogQueues()
 {
-   if(!InpEnableSignalLog || !s_loggerReady || IsBacktestMode()) return;
+   if(!InpEnableSignalLog || !s_loggerReady || IsBacktestMode() || !QEIsPrimaryWriter(InpEAMode)) return;
 
    // 1. Signal Queue
    if(s_signalQueueCount > 0)

@@ -74,7 +74,7 @@ XGB_PARAMS = {
 
 FEATURE_COLS_SIGNALS = [
     "RSI_AT_SIGNAL", "ANGLE_Z", "ATR_RATIO", "SL_DIST_ATR",
-    "TP1_DIST_ATR", "RR_RATIO", "SPREAD_PIPS", "TIME_IN_SESSION_MIN",
+    "TP1_DIST_ATR", "RR_RATIO", "SPREAD_ATR", "TIME_IN_SESSION_MIN",
 ]
 
 FEATURE_COLS_SCORING = [
@@ -135,115 +135,55 @@ def load_and_merge(data_dirs: list, symbol: str = None, tf: str = None) -> pd.Da
     if tf:
         print(f"  Filter: tf={tf}")
 
-    signals = load_csvs(data_dirs, "signals", symbol, tf)
-    scoring = load_csvs(data_dirs, "scoring", symbol, tf)
+    features = load_csvs(data_dirs, "features_v2", symbol, tf)
     outcomes = load_csvs(data_dirs, "outcomes", symbol, tf)
-
-    if signals.empty:
-        print("ERROR: No signals CSV files found.")
+    if features.empty or outcomes.empty:
         return pd.DataFrame()
-    if outcomes.empty:
-        print("ERROR: No outcomes CSV files found.")
-        return pd.DataFrame()
-
-    print(f"  Signals: {len(signals)} rows")
-    print(f"  Scoring: {len(scoring)} rows")
-    print(f"  Outcomes: {len(outcomes)} rows")
-
-    # Dedup by SIGNAL_ID (multi-terminal may produce duplicates)
-    signals = signals.drop_duplicates(subset=["SIGNAL_ID"], keep="last")
-    scoring = scoring.drop_duplicates(subset=["SIGNAL_ID"], keep="last")
-    outcomes = outcomes.drop_duplicates(subset=["SIGNAL_ID"], keep="last")
-
-    outcomes = outcomes[outcomes["OUTCOME"] != "PENDING"].copy()
-    print(f"  Resolved outcomes: {len(outcomes)}")
-
-    merged = signals.merge(scoring, on="SIGNAL_ID", how="left", suffixes=("", "_sc"))
-    merged = merged.merge(outcomes, on="SIGNAL_ID", how="inner", suffixes=("", "_oc"))
-    print(f"  Merged (joined): {len(merged)} rows")
-
-    return merged
-
-
-# ─── Feature Engineering ────────────────────────────────────────────
-SESSION_MAP = {"Asian": 0, "London": 1, "Overlap": 2, "LateNY": 3}
+    outcomes = outcomes[outcomes["OUTCOME"].isin(["TP1", "TP2", "TP3", "SL"])].copy()
+    # Conflicting rows sharing an ID have ambiguous provenance across terminals.
+    keys = list(FEATURE_INDEX_MAP)
+    features = features.drop_duplicates(["SIGNAL_ID", "SIGNAL_TIME", *keys])
+    features = features[~features["SIGNAL_ID"].duplicated(keep=False)]
+    label_fields = ["OUTCOME", "OUTCOME_TIME"] + (["NET_R"] if "NET_R" in outcomes else [])
+    outcomes = outcomes[["SIGNAL_ID", *label_fields]].drop_duplicates()
+    outcomes = outcomes[~outcomes["SIGNAL_ID"].duplicated(keep=False)]
+    df = features.merge(outcomes, on="SIGNAL_ID", validate="one_to_one")
+    for col in ("SIGNAL_TIME", "OUTCOME_TIME"):
+        df[col] = pd.to_datetime(df[col], errors="coerce")
+    df = df[df["OUTCOME_TIME"] >= df["SIGNAL_TIME"]]
+    return df.sort_values("SIGNAL_TIME", kind="stable").reset_index(drop=True)
 
 
 def engineer_features(df: pd.DataFrame) -> tuple:
     df = df.copy()
-
-    df["target"] = (df["OUTCOME"].isin(["TP1", "TP2", "TP3"])).astype(int)
-    df["DIR_BIN"] = (df["DIR"] == "BUY").astype(int)
-
-    if "SESSION" in df.columns:
-        df["SESSION_ENC"] = df["SESSION"].map(SESSION_MAP).fillna(0).astype(int)
-    else:
-        df["SESSION_ENC"] = 0
-
-    if "HOUR" in df.columns:
-        df["HOUR_SIN"] = np.sin(2 * np.pi * df["HOUR"] / 24)
-        df["HOUR_COS"] = np.cos(2 * np.pi * df["HOUR"] / 24)
-    else:
-        df["HOUR_SIN"] = 0.0
-        df["HOUR_COS"] = 1.0
-
-    if "DOW" in df.columns:
-        df["DOW_SIN"] = np.sin(2 * np.pi * df["DOW"] / 5)
-        df["DOW_COS"] = np.cos(2 * np.pi * df["DOW"] / 5)
-    else:
-        df["DOW_SIN"] = 0.0
-        df["DOW_COS"] = 1.0
-
-    if "D1_TREND" in df.columns:
-        df["D1_TREND"] = pd.to_numeric(df["D1_TREND"], errors="coerce").fillna(0).astype(int)
-
-    if "WF_ROBUST" in df.columns:
-        df["WF_ROBUST"] = pd.to_numeric(df["WF_ROBUST"], errors="coerce").fillna(0).astype(int)
-
-    feature_cols = []
-    for c in FEATURE_COLS_SIGNALS:
-        if c in df.columns:
-            df[c] = pd.to_numeric(df[c], errors="coerce").fillna(0)
-            feature_cols.append(c)
-
-    for c in FEATURE_COLS_SCORING:
-        if c in df.columns:
-            df[c] = pd.to_numeric(df[c], errors="coerce").fillna(0)
-            feature_cols.append(c)
-
-    for c in FEATURE_COLS_ADVANCED:
-        if c in df.columns:
-            df[c] = pd.to_numeric(df[c], errors="coerce").fillna(0)
-            feature_cols.append(c)
-
-    feature_cols.append("D1_TREND")
-    feature_cols.extend(CATEGORICAL_COLS)
-    feature_cols.extend(CYCLICAL_COLS)
-
-    feature_cols = [c for c in feature_cols if c in df.columns]
-
-    return df, feature_cols
+    keys = list(FEATURE_INDEX_MAP)
+    df[keys] = df[keys].apply(pd.to_numeric, errors="coerce")
+    df = df[np.isfinite(df[keys]).all(axis=1)].copy()
+    df["target"] = (df["OUTCOME"] != "SL").astype(int)
+    return df.reset_index(drop=True), keys
 
 
 # ─── Walk-Forward Cross-Validation ──────────────────────────────────
-def walk_forward_splits(n_samples: int, n_folds: int, purge: int):
-    fold_size = n_samples // (n_folds + 1)
+def walk_forward_splits(df, n_folds=N_FOLDS):
+    # Split unique timestamps so simultaneous signals stay on the same side.
+    dates = df["SIGNAL_TIME"].sort_values().unique()
     splits = []
-    for i in range(n_folds):
-        train_end = fold_size * (i + 2)
-        val_start = train_end + purge
-        val_end = min(val_start + fold_size, n_samples)
-        if val_end - val_start < MIN_OOS_PER_FOLD:
+    for dates_val in np.array_split(dates, n_folds+1)[1:]:
+        if not len(dates_val):
             continue
-        splits.append((list(range(train_end)), list(range(val_start, val_end))))
+        cutoff = dates_val[0] - pd.Timedelta(hours=1)
+        train = np.flatnonzero((df["SIGNAL_TIME"] < dates_val[0]) & (df["OUTCOME_TIME"] <= cutoff))
+        val = np.flatnonzero(df["SIGNAL_TIME"].isin(dates_val))
+        if len(val) >= MIN_OOS_PER_FOLD and len(train) and df.iloc[train]["target"].nunique() == 2:
+            splits.append((train,val))
     return splits
 
 
 def train_and_validate(df: pd.DataFrame, feature_cols: list) -> dict:
-    X = df[feature_cols].values
+    df = df.sort_values("SIGNAL_TIME", kind="stable").reset_index(drop=True)
+    X = df[feature_cols].astype(np.float32)
     y = df["target"].values
-
-    splits = walk_forward_splits(len(df), N_FOLDS, PURGE_BARS)
+    splits = walk_forward_splits(df)
     if not splits:
         print("ERROR: Not enough data for walk-forward validation.")
         return None
@@ -253,10 +193,11 @@ def train_and_validate(df: pd.DataFrame, feature_cols: list) -> dict:
     oos_preds_all = []
     oos_true_all = []
     fold_metrics = []
+    baseline_losses, net_returns = [], []
 
     for fold_i, (train_idx, val_idx) in enumerate(splits):
-        X_train, y_train = X[train_idx], y[train_idx]
-        X_val, y_val = X[val_idx], y[val_idx]
+        X_train, y_train = X.iloc[train_idx], y[train_idx]
+        X_val, y_val = X.iloc[val_idx], y[val_idx]
 
         model = xgb.XGBClassifier(**XGB_PARAMS)
         model.fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
@@ -265,8 +206,11 @@ def train_and_validate(df: pd.DataFrame, feature_cols: list) -> dict:
         brier = brier_score_loss(y_val, y_pred)
         auc = roc_auc_score(y_val, y_pred) if len(np.unique(y_val)) > 1 else 0.5
 
+        baseline = (y_val-y_train.mean())**2
+        baseline_losses.extend(baseline)
+        net_returns.extend(pd.to_numeric(df.iloc[val_idx].get("NET_R", pd.Series(np.nan,index=val_idx)), errors="coerce"))
         fold_metrics.append({"fold": fold_i + 1, "n_train": len(train_idx),
-                             "n_val": len(val_idx), "brier": brier, "auc": auc})
+                             "n_val": len(val_idx), "brier": brier, "auc": auc, "bss": 1-brier/baseline.mean() if baseline.mean() else -np.inf})
         oos_preds_all.extend(y_pred.tolist())
         oos_true_all.extend(y_val.tolist())
 
@@ -300,6 +244,8 @@ def train_and_validate(df: pd.DataFrame, feature_cols: list) -> dict:
 
     return {
         "model": final_model,
+        "baseline_loss": np.mean(baseline_losses),
+        "net_returns": np.asarray(net_returns),
         "feature_cols": feature_cols,
         "oos_brier": overall_brier,
         "oos_auc": overall_auc,
@@ -313,38 +259,32 @@ def train_and_validate(df: pd.DataFrame, feature_cols: list) -> dict:
 
 # ─── Validation Gates ───────────────────────────────────────────────
 def validate_model(results: dict) -> bool:
-    passed = True
-
-    if results["oos_brier"] >= 0.25:
-        print(f"\nFAIL: OOS Brier {results['oos_brier']:.4f} >= 0.25 (no skill)")
-        passed = False
-    else:
-        print(f"\nPASS: OOS Brier {results['oos_brier']:.4f} < 0.25")
-
-    if results["oos_auc"] <= 0.55:
-        print(f"FAIL: OOS AUC {results['oos_auc']:.4f} <= 0.55 (minimal discrimination)")
-        passed = False
-    else:
-        print(f"PASS: OOS AUC {results['oos_auc']:.4f} > 0.55")
-
-    max_fi = results["feature_importance"]["importance"].max()
-    if max_fi > 0.50:
-        print(f"WARN: Single feature dominance {max_fi:.1%} > 50%")
-
-    if HAS_MATPLOTLIB:
-        try:
-            prob_true, prob_pred = calibration_curve(
-                results["oos_true"], results["oos_preds"], n_bins=8, strategy="quantile"
-            )
-            diffs = np.diff(prob_true)
-            if np.all(diffs >= -0.05):
-                print("PASS: Calibration curve approximately monotonic")
-            else:
-                print("WARN: Calibration curve not monotonic (may be noise with small data)")
-        except Exception:
-            print("SKIP: Calibration curve check (insufficient data per bin)")
-
-    return passed
+    y, pred = results["oos_true"], results["oos_preds"]
+    folds = results["fold_metrics"]
+    if len(y) < 500 or len(folds) < 5 or np.unique(y).size < 2:
+        return False
+    # Sample contiguous blocks in time order to preserve local serial dependence.
+    rng = np.random.default_rng(42)
+    block = max(5, round(len(y)**(1/3)))
+    aucs = []
+    for _ in range(500):
+        starts = rng.integers(0, len(y), size=int(np.ceil(len(y)/block)))
+        idx = ((starts[:,None] + np.arange(block)) % len(y)).ravel()[:len(y)]
+        if np.unique(y[idx]).size == 2:
+            aucs.append(roc_auc_score(y[idx], pred[idx]))
+    bins = np.minimum((pred*5).astype(int), 4)
+    ece = sum(abs(np.sum(pred[bins==b]-y[bins==b])) for b in range(5))/len(y)
+    net = results["net_returns"]
+    if not np.all(np.isfinite(net)) or results["baseline_loss"] <= 0:
+        print("FAIL: every OOS trade requires realized NET_R after costs and a valid baseline")
+        return False
+    # Stable selection, no more than the actual top 30% in the presence of ties.
+    top = np.argsort(-pred, kind="stable")[:max(1,int(len(net)*0.30))]
+    return bool(len(aucs) >= 450 and np.quantile(aucs,0.10)>0.52 and
+                sum(f["auc"]>0.51 and f["bss"]>0 for f in folds)>=4 and
+                min(f["bss"] for f in folds)>=-0.03 and
+                1-results["oos_brier"]/results["baseline_loss"]>=0.015 and ece<=0.06 and
+                np.mean(net[top])>max(0.05,np.mean(net)))
 
 
 # ─── MQL Code Generation ────────────────────────────────────────────
@@ -381,7 +321,7 @@ FEATURE_ARG_MAP = {
     "SL_DIST_ATR":        "slDistATR",
     "TP1_DIST_ATR":       "tp1DistATR",
     "RR_RATIO":           "rrRatio",
-    "SPREAD_PIPS":        "spreadPips",
+    "SPREAD_ATR":        "spreadPips",
     "TIME_IN_SESSION_MIN":"timeInSessionMin",
     "MTF_AGREE_PCT":      "(double)mtfAgreePct",
     "SPREAD_RATIO":       "spreadRatio",
@@ -415,21 +355,21 @@ def tree_to_mql(booster, tree_index: int, feature_names: list, func_prefix: str)
 
     node_map = {}
     for _, row in tree_df.iterrows():
-        node_map[row["Node"]] = row
+        node_map[row["ID"]] = row
 
     def recurse(node_id: int, indent: int) -> list:
         node = node_map[node_id]
         pad = "   " * indent
 
         if node["Feature"] == "Leaf":
-            return [f"{pad}return({node['Gain']:.8f});"]
+            return [f"{pad}return({node['Gain']:.17g});"]
 
         feat_name = node["Feature"]
-        feat_idx = feature_names.index(feat_name) if feat_name in feature_names else 0
+        feat_idx = feature_names.index(resolve_feature(feat_name, feature_names))
         threshold = node["Split"]
 
         result = []
-        result.append(f"{pad}if(f{feat_idx} < {threshold:.8f})")
+        result.append(f"{pad}if((float)f{feat_idx} < (float){threshold:.17g})")
         result.append(f"{pad}{{")
         result.extend(recurse(node["Yes"], indent + 1))
         result.append(f"{pad}}}")
@@ -439,7 +379,7 @@ def tree_to_mql(booster, tree_index: int, feature_names: list, func_prefix: str)
         result.append(f"{pad}}}")
         return result
 
-    lines.extend(recurse(0, 1))
+    lines.extend(recurse(f"{tree_index}-0", 1))
     lines.append("}")
     return "\n".join(lines)
 
@@ -447,7 +387,7 @@ def tree_to_mql(booster, tree_index: int, feature_names: list, func_prefix: str)
 def build_tree_args(feature_cols: list) -> str:
     args = []
     for i, fname in enumerate(feature_cols):
-        args.append(FEATURE_ARG_MAP.get(fname, "0.0"))
+        args.append(FEATURE_ARG_MAP[fname])
     return ", ".join(args)
 
 
@@ -462,18 +402,14 @@ def gen_model_block(results: dict, model_index: int, symbol: str, tf: str) -> tu
     tree_code_parts = []
     exported = 0
     for t in range(n_trees):
-        try:
-            code = tree_to_mql(booster, t, feature_cols, prefix)
-            tree_code_parts.append(code)
-            exported += 1
-        except Exception as e:
-            print(f"  Warning: model {model_index} tree {t} export failed: {e}")
+        tree_code_parts.append(tree_to_mql(booster, t, feature_cols, prefix))
+        exported += 1
 
     tree_args = build_tree_args(feature_cols)
 
     predict_fn = f"double XGBPredictModel{model_index}(\n"
     predict_fn += "\n".join(PREDICT_PARAMS)
-    predict_fn += "\n)\n{\n   double logit = 0.0;\n"
+    predict_fn += "\n)\n{\n   double logit = " + repr(base_margin(booster)) + ";\n"
     for t in range(exported):
         predict_fn += f"   logit += {prefix}_{t}({tree_args});\n"
     predict_fn += "   double prob = 1.0 / (1.0 + MathExp(-logit));\n"
@@ -537,7 +473,7 @@ double XGBPredict(
 {{
    int idx = XGBFindModel(Symbol(), Period());
    if(idx < 0) return(50.0);
-   return(XGBPredictModel0({build_tree_args(results['feature_cols'])}));
+   return(XGBPredictModel0({', '.join(line.strip().split('=')[0].rstrip(', ').split()[-1] for line in PREDICT_PARAMS)}));
 }}
 
 #endif
@@ -616,12 +552,12 @@ def export_multi_model(model_list: list, output_path: str):
 
 # ─── Binary Export (V12.2 runtime loading) ──────────────────────────
 XGB_BIN_MAGIC = 0x58474231
-XGB_BIN_VERSION = 1
+XGB_BIN_VERSION = 2
 
 FEATURE_INDEX_MAP = {
     "RSI_AT_SIGNAL": 0,    "ANGLE_Z": 1,          "ATR_RATIO": 2,
     "SL_DIST_ATR": 3,      "TP1_DIST_ATR": 4,     "RR_RATIO": 5,
-    "SPREAD_PIPS": 6,      "TIME_IN_SESSION_MIN": 7,
+    "SPREAD_ATR": 6,      "TIME_IN_SESSION_MIN": 7,
     "MTF_AGREE_PCT": 8,    "SPREAD_RATIO": 9,     "WF_ROBUST": 10,
     "MTF_H4_TREND": 11,    "MTF_H1_TREND": 12,    "D1_TREND": 13,
     "CASE_NUM": 14,        "DIR_BIN": 15,         "SESSION_ENC": 16,
@@ -633,6 +569,28 @@ FEATURE_INDEX_MAP = {
     # MQL feature array for future additions.
 }
 N_FEATURES_BIN = 26
+
+
+def resolve_feature(name, columns):
+    if name not in columns and name.startswith("f") and name[1:].isdigit():
+        k = int(name[1:])
+        if k < len(columns):
+            name = columns[k]
+    if name not in columns or name not in FEATURE_INDEX_MAP:
+        raise ValueError(f"Unmapped split feature {name!r}")
+    return name
+
+
+def base_margin(booster):
+    learner = json.loads(booster.save_config())["learner"]
+    if learner["objective"]["name"] != "binary:logistic":
+        raise ValueError("Unsupported model objective")
+    value = json.loads(learner["learner_model_param"]["base_score"])
+    if isinstance(value, list) and len(value)==1:
+        value = value[0]
+    if not isinstance(value,(float,int)) or not 0 < value < 1:
+        raise ValueError("Invalid logistic base_score")
+    return float(np.log(value/(1-value)))
 
 
 def build_tree_nodes(booster, tree_index: int, feature_cols: list) -> list:
@@ -669,13 +627,11 @@ def build_tree_nodes(booster, tree_index: int, feature_cols: list) -> list:
             return
 
         feat_name = node["Feature"]
-        fi = FEATURE_INDEX_MAP.get(feat_name, -1)
-        if fi < 0 and feat_name in feature_cols:
-            fi = feature_cols.index(feat_name)
+        fi = FEATURE_INDEX_MAP[resolve_feature(feat_name, feature_cols)]
 
         flat_nodes.append({
             "feature_index": fi,
-            "threshold": float(node["Split"]),
+            "threshold": float(np.float32(node["Split"])),
             "left_child": -1,
             "right_child": -1,
             "leaf_value": 0.0,
@@ -721,7 +677,7 @@ def serialize_model_block(results: dict, symbol: str, tf: str) -> tuple:
     chunks.append(sym_bytes)
 
     chunks.append(struct.pack("<iii", period, n_trees, len(feature_cols)))
-    chunks.append(struct.pack("<dd", results["oos_brier"], results["oos_auc"]))
+    chunks.append(struct.pack("<ddd", results["oos_brier"], results["oos_auc"], base_margin(booster)))
 
     for t in range(n_trees):
         nodes = build_tree_nodes(booster, t, feature_cols)
@@ -932,11 +888,12 @@ def train_single(data_dirs: list, symbol: str, tf: str, output_path: str,
     shap_dir = str(Path(__file__).parent / "shap_reports")
     save_shap_report(results, shap_dir, label)
 
-    if passed or force:
+    if passed:
         if not passed:
             print(f"\nWARNING: Exporting {label} despite validation failure (--force)")
 
-        export_single_model(results, output_path, symbol, tf)
+        if not output_path.lower().endswith(".bin"):
+            export_single_model(results, output_path, symbol, tf)
 
         return {"symbol": symbol, "tf": tf, "status": "pass", "signals": len(df),
                 "brier": round(results["oos_brier"], 4),
@@ -961,7 +918,7 @@ def main():
     parser.add_argument("--tf", default=None,
                         help="Filter by timeframe (e.g., H1)")
     parser.add_argument("--force", action="store_true",
-                        help="Export even if validation fails")
+                        help="Retained for CLI compatibility; OOS gates always apply")
     parser.add_argument("--json-output", action="store_true",
                         help="Output JSON summary to stdout (for service integration)")
     parser.add_argument("--inventory", action="store_true",
@@ -1000,7 +957,7 @@ def main():
         if args.json_output:
             out = {k: v for k, v in result.items() if k != "results"}
             print(json.dumps(out, indent=2))
-        if result["status"] == "fail" and not args.force:
+        if result["status"] == "fail" :
             sys.exit(1)
     elif args.symbol or args.tf:
         print("ERROR: --symbol and --tf must be used together.")
@@ -1027,7 +984,7 @@ def main():
         passed = validate_model(results)
         save_calibration_plot(results, os.path.dirname(args.output) or ".")
 
-        if passed or args.force:
+        if passed:
             symbols = df["SYMBOL"].unique() if "SYMBOL" in df.columns else ["unknown"]
             tfs = df["TF"].unique() if "TF" in df.columns else ["unknown"]
             sym = str(symbols[0]) if len(symbols) == 1 else "MULTI"

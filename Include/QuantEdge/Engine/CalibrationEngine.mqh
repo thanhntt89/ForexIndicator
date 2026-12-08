@@ -9,8 +9,8 @@
 //|   0.33 = systematically wrong                                     |
 //|                                                                    |
 //| calibrationGap: mean(predicted) - mean(actual)                    |
-//|   negative = overconfident (predicts higher than reality)         |
-//|   positive = underconfident (predicts lower than reality)         |
+//|   positive = overconfident (predicts higher than reality)         |
+//|   negative = underconfident (predicts lower than reality)         |
 //+------------------------------------------------------------------+
 #ifndef QE_CALIBRATION_MQH
 #define QE_CALIBRATION_MQH
@@ -31,7 +31,7 @@ void UpdateBrierMetrics()
 
    for(int oi = 0; oi < g_outcomeCount; oi++)
    {
-      if(g_outcomes[oi].outcome == 0) continue;
+      if(g_outcomes[oi].outcome != 1 && g_outcomes[oi].outcome != -1) continue;
 
       datetime oTime = g_outcomes[oi].signalTime;
       bool     oIsBuy = g_outcomes[oi].isBuy;
@@ -40,6 +40,7 @@ void UpdateBrierMetrics()
       {
          if(g_signals[si].signalTime != oTime) continue;
          if(g_signals[si].isBuySignal != oIsBuy) continue;
+         if(g_signals[si].caseNumber != g_outcomes[oi].caseNumber) continue;
          if(g_signals[si].predictedProb <= 0) break;
 
          double predicted = g_signals[si].predictedProb / 100.0;

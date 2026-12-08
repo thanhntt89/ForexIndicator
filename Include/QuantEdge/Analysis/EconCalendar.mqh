@@ -95,8 +95,8 @@ color GetEconCalendarDisplayColor()
 //+------------------------------------------------------------------+
 void PublishEconBlackoutState()
 {
-   if(!InpUseEconCalendar) return;
-   GlobalVariableSet("QE_EconBlackout_" + Symbol(), IsInEconBlackout() ? 1.0 : 0.0);
+   if(!InpUseEconCalendar || !QEIsPrimaryWriter(InpEAMode)) return;
+   GlobalVariableSet("QE_EconBlackout_" + QEGVScope(), IsInEconBlackout() ? 1.0 : 0.0);
 }
 
 #endif

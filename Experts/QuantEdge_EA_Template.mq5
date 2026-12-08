@@ -20,7 +20,8 @@
 // FIRST line printed on chart load — repeatedly "the fix isn't showing up"
 // reports turned out to be testing against a not-yet-recompiled binary, with
 // no way to tell from the log alone. This settles it at a glance.
-#define EA_BUILD_TAG "2026-09-30.2-research"
+#include <QuantEdge/Core/GVScope.mqh>
+#define EA_BUILD_TAG "2026-12-08.4-brier-seq-sync"
 
 #include <Trade/Trade.mqh>
 
@@ -184,6 +185,14 @@ input double InpMinEV            = 0.0;                 // [G11] Min EV in R-mul
 input string inp_grp_g12         = "========== Gate 12: Fill R:R =========="; // ---
 input bool   InpUseGate12FillRR  = true;                // [G12] Enable remaining R:R check at the fill price
 input double InpMinFillRR        = 0.5;                 // [G12] Min (TP1-market)/(market-SL) required to fill
+
+input string inp_grp_g13         = "========== Gate 13: TP1 Probability ==========";
+input bool   InpUseGate13ProbTP1 = false;               // [G13] Enable TP1 probability check
+input double InpMinProbTP1Pct    = 55.0;                // [G13] Minimum TP1 probability (0-100%)
+
+input string inp_grp_g14         = "========== Gate 14: Signal Edge =========="; // ---
+input bool   InpUseGate14Edge    = true;                // [G14] Enable signal Edge% (survival) check
+input double InpMinEdgePct       = 50.0;                // [G14] Minimum signal Edge% (0-100%)
 
 //+------------------------------------------------------------------+
 //| INPUT GROUP: Signal Retry -- how long a detected signal keeps     |
@@ -365,6 +374,9 @@ double   g_sigProbTP1     = 0;
 bool     g_sigTP1Hit      = false;
 bool     g_sigSLHit       = false;
 datetime g_sigBarTime     = 0;   // Bar time of the signal itself (for RetryMaxBars expiry)
+double   g_sigGVSeq       = 0;   // Last QE_SigSeq_ observed from standalone chart indicator GV bridge
+double   g_sigGVPubTime   = 0;   // Last QE_SigPubTime_ observed from standalone chart indicator GV bridge
+double   g_sigBaseEV      = 0;   // Signal entry EV before live retry fill-RR adjustments
 
 //+------------------------------------------------------------------+
 //| [REARM-FIX] Bar time of the last signal we actually FILLED.       |
@@ -440,6 +452,23 @@ double ReadSignalBuffer(int bufferIndex)
    if(shift < 0)
       return EMPTY_VALUE;
    return ReadBufferAt(bufferIndex, shift);
+}
+
+// Prefer live chart indicator GV survival for the cached signal (updated each redraw),
+// falling back to EA's iCustom buffer in tester or headless mode.
+double ReadSignalSurvival()
+{
+   if(!(bool)MQLInfoInteger(MQL_TESTER) && g_sigBarTime > 0)
+   {
+      string sym = QEGVScope();
+      if(GlobalVariableCheck("QE_SigTime_" + sym) &&
+         (datetime)GlobalVariableGet("QE_SigTime_" + sym) == g_sigBarTime &&
+         GlobalVariableCheck("QE_SigSurvival_" + sym))
+      {
+         return GlobalVariableGet("QE_SigSurvival_" + sym);
+      }
+   }
+   return ReadSignalBuffer(BUF_PROB_SURVIVAL);
 }
 
 //+------------------------------------------------------------------+
@@ -543,7 +572,12 @@ bool ReadSignalFromGV(double &outBuyCase, double &outSellCase, int &outShift,
                       double &outEntry, double &outSL, double &outTP1, double &outTP2, double &outTP3,
                       double &outRecLevel, double &outConf, double &outEV, double &outRisk, double &outProbTP1)
 {
-   string sym = Symbol();
+   string sym = QEGVScope();
+   string lock = "QE_SigSeq_" + sym;
+   double seq = GlobalVariableGet(lock);
+   if(seq <= 0 || (long)seq % 2 != 0) return false;
+   if(GlobalVariableCheck("QE_SigValid_" + sym) && GlobalVariableGet("QE_SigValid_" + sym) < 0.5)
+      return false;
    if(!GlobalVariableCheck("QE_SigDir_" + sym))
       return false;
 
@@ -553,7 +587,7 @@ bool ReadSignalFromGV(double &outBuyCase, double &outSellCase, int &outShift,
    if(dir == 0 || caseDbl == 0 || sigTime == 0)
       return false;
 
-   int shift = iBarShift(Symbol(), Period(), (datetime)sigTime, false);
+   int shift = iBarShift(Symbol(), Period(), (datetime)sigTime, true);
    int scanLimit = (InpRetryMaxBars > 0) ? InpRetryMaxBars : 5;
    if(shift < 1 || shift > scanLimit)
       return false;
@@ -570,6 +604,7 @@ bool ReadSignalFromGV(double &outBuyCase, double &outSellCase, int &outShift,
    outRisk    = GlobalVariableCheck("QE_SigRisk_"    + sym) ? GlobalVariableGet("QE_SigRisk_"    + sym) : EMPTY_VALUE;
    outProbTP1 = GlobalVariableCheck("QE_SigProbTP1_" + sym) ? GlobalVariableGet("QE_SigProbTP1_" + sym) : EMPTY_VALUE;
 
+   if(GlobalVariableGet(lock) != seq) return false;
    if(dir > 0)
    {
       outBuyCase  = caseDbl;
@@ -603,11 +638,12 @@ double CalculateLotFromRisk(double riskPct, double slDistancePoints)
    double riskAmount = balance * riskPct / 100.0;
    double rawLot     = riskAmount / (slDistancePoints * tickVal);
 
-   rawLot = MathFloor(rawLot / lotStep) * lotStep;
-   rawLot = MathMax(rawLot, MathMax(minLot, InpMinLotSize));
-   rawLot = MathMin(rawLot, MathMin(maxLot, InpMaxLotSize));
-
-   return NormalizeDouble(rawLot, 2);
+   double effMinLot = MathMax(MathMax(minLot, InpMinLotSize), 0.01);
+   double effMaxLot = MathMin(maxLot, InpMaxLotSize);
+   double lot = NormalizeDouble(MathCeil(MathMin(rawLot, effMaxLot) / lotStep - 1e-9) * lotStep, 8);
+   lot = MathMax(lot, effMinLot);
+   lot = MathMin(lot, effMaxLot);
+   return NormalizeDouble(lot, 8);
 }
 
 //+------------------------------------------------------------------+
@@ -2247,6 +2283,16 @@ void ClosePositionsByCriteria(int criteria, bool confirm = true)
 int OnInit()
 {
    Print("[QuantEdge EA] Build=", EA_BUILD_TAG);
+   if(InpUseGate13ProbTP1 && (!MathIsValidNumber(InpMinProbTP1Pct) || InpMinProbTP1Pct < 0 || InpMinProbTP1Pct > 100))
+   {
+      Print("[QuantEdge EA] G13 minimum TP1 probability must be in [0,100]%");
+      return INIT_PARAMETERS_INCORRECT;
+   }
+   if(InpUseGate14Edge && (!MathIsValidNumber(InpMinEdgePct) || InpMinEdgePct < 0 || InpMinEdgePct > 100))
+   {
+      Print("[QuantEdge EA] G14 minimum signal Edge% must be in [0,100]%");
+      return INIT_PARAMETERS_INCORRECT;
+   }
    InitPointScale();
    Print("[QuantEdge EA] Digits=", _Digits, " Point=", DoubleToString(_Point, _Digits),
          " -> *Pts inputs scaled x", g_ptScale,
@@ -2254,6 +2300,10 @@ int OnInit()
          " price units, slippage=", g_slippagePts, " pts)");
    QEEA_CleanupOrphanedIndicatorObjects();
    QEEA_CleanupLegacyArrows();
+
+   // Pass Brier settings to indicator BEFORE creating handle so first OnCalculate sees them
+   GlobalVariableSet("QE_BrierMinN_"  + QEGVScope(), (double)Ind_BrierMinSamples);
+   GlobalVariableSet("QE_BrierFloor_" + QEGVScope(), Ind_BrierFloorShrink);
 
    g_hIndicator = iCustom(Symbol(), Period(), InpIndicatorName,
                            "", // inp_grp_core separator
@@ -2279,10 +2329,6 @@ int OnInit()
 
    g_hATR = iATR(Symbol(), Period(), InpTrailATRPeriod);
 
-   // Pass Brier settings to indicator via GlobalVariable
-   GlobalVariableSet("QE_BrierMinN_"  + Symbol(), (double)Ind_BrierMinSamples);
-   GlobalVariableSet("QE_BrierFloor_" + Symbol(), Ind_BrierFloorShrink);
-
    Print("[QuantEdge EA] === SETTINGS DUMP ===");
    Print("[QuantEdge EA] AutoTrading=", InpEnableAutoTrading, " Magic=", InpMagicNumber);
    Print("[QuantEdge EA] MinRecLevel=", InpMinRecLevel, " AllowCaution=", InpAllowCaution,
@@ -2296,6 +2342,8 @@ int OnInit()
    Print("[QuantEdge EA] Gate11EV=", InpUseGate11EV, " MinEV=", InpMinEV,
          " Gate12FillRR=", InpUseGate12FillRR, " MinFillRR=", InpMinFillRR,
          " StructuralSLTP=", InpUseStructuralSLTP);
+   Print("[QuantEdge EA] Gate13ProbTP1=", InpUseGate13ProbTP1, " MinProbTP1=", InpMinProbTP1Pct,
+         " Gate14Edge=", InpUseGate14Edge, " MinEdgePct=", InpMinEdgePct);
    Print("[QuantEdge EA] SignalRetry=", InpUseSignalRetry, " RetryMaxBars=", InpRetryMaxBars,
          " InvalidateOnTP1=", InpInvalidateOnTP1);
    Print("[QuantEdge EA] SessionFilter=", InpUseSessionFilter,
@@ -2324,7 +2372,7 @@ int OnInit()
    // off (Config.mqh). With the GV absent the EA's GlobalVariableCheck fails
    // and g9_pass stays true, so enabling the gate here alone silently does
    // nothing while looking like active protection. Say so once at startup.
-   if(InpUseEconCalGate && !GlobalVariableCheck("QE_EconBlackout_" + Symbol()))
+   if(InpUseEconCalGate && !GlobalVariableCheck("QE_EconBlackout_" + QEGVScope()))
       Print("[QuantEdge EA] *** WARNING: Gate 9 enabled but GV 'QE_EconBlackout_",
             Symbol(), "' is missing — the gate will pass everything. ",
             "Enable InpUseEconCalendar on the indicator to make it effective. ***");
@@ -2408,10 +2456,13 @@ int OnInit()
          g_sigRecLevel   = recLevel;
          g_sigConfidence = confidence;
          g_sigEV         = (gvEV      != EMPTY_VALUE) ? gvEV      : 0;
+         g_sigBaseEV     = g_sigEV;
          g_sigRiskPct    = (gvRisk    != EMPTY_VALUE) ? gvRisk    : 0;
          g_sigProbTP1    = (gvProbTP1 != EMPTY_VALUE) ? gvProbTP1 : 0;
          g_lastBarTime   = iTime(Symbol(), Period(), gvShift);
          g_sigBarTime    = iTime(Symbol(), Period(), gvShift);
+         g_sigGVSeq      = GlobalVariableGet("QE_SigSeq_" + QEGVScope());
+         g_sigGVPubTime  = GlobalVariableCheck("QE_SigPubTime_" + QEGVScope()) ? GlobalVariableGet("QE_SigPubTime_" + QEGVScope()) : 0;
 
 
          Print("[QuantEdge EA] Startup: found active signal via GV bridge at bar[", gvShift, "] — ",
@@ -2455,12 +2506,15 @@ int OnInit()
             g_sigConfidence = confidence;
             double evVal    = ReadBufferAt(BUF_REC_EV, i);
             g_sigEV         = (evVal != EMPTY_VALUE) ? evVal : 0;
+            g_sigBaseEV     = g_sigEV;
             double rkVal    = ReadBufferAt(BUF_REC_RISK, i);
             g_sigRiskPct    = (rkVal != EMPTY_VALUE) ? rkVal : 0;
             double ptVal    = ReadBufferAt(BUF_PROB_TP1, i);
             g_sigProbTP1    = (ptVal != EMPTY_VALUE) ? ptVal : 0;
             g_lastBarTime   = iTime(Symbol(), Period(), i);
             g_sigBarTime    = iTime(Symbol(), Period(), i);
+            g_sigGVSeq      = 0;
+            g_sigGVPubTime  = 0;
 
 
             Print("[QuantEdge EA] Startup: found active signal via iCustom at bar[", i, "] — ",
@@ -2528,7 +2582,7 @@ bool IsSignalStillValid()
 
    if(InpUseGate3Staleness)
    {
-      double survival = ReadSignalBuffer(BUF_PROB_SURVIVAL);
+      double survival = ReadSignalSurvival();
       if(survival != EMPTY_VALUE && survival < InpMaxSurvivalFloor)
       {
          Print("[QuantEdge EA] Retry: signal invalidated — survival expired (",
@@ -2629,8 +2683,14 @@ bool TryExecuteSignal(bool isRetry)
    if(InpUseGate1RecLevel && InpMinRecLevel != REC_ANY)
    {
       int effectiveMin = InpMinRecLevel;
+      bool isTester = ((bool)MQLInfoInteger(MQL_TESTER) || (bool)MQLInfoInteger(MQL_OPTIMIZATION));
       double smp = ReadSignalBuffer(BUF_PROB_SAMPLES);
-      bool coldStart = (smp == EMPTY_VALUE || smp < InpRecLevelMinSamples);
+      if(smp == EMPTY_VALUE)
+      {
+         string symSmp = "QE_SigSamples_" + QEGVScope();
+         if(GlobalVariableCheck(symSmp)) smp = GlobalVariableGet(symSmp);
+      }
+      bool coldStart = (isTester && (smp == EMPTY_VALUE || smp < InpRecLevelMinSamples));
       if(coldStart && effectiveMin < REC_WAIT)
       {
          effectiveMin = REC_WAIT;
@@ -2651,9 +2711,9 @@ bool TryExecuteSignal(bool isRetry)
    bool g2_pass = !InpUseGate2Confidence || ((int)MathRound(confidence) >= InpMinConfidence);
 
    // --- Gate 3: Staleness (re-read live survival for retry) ---
-   // [GATE3-FIX] Read at the signal's own bar — see ReadSignalBuffer().
+   // [GATE3-FIX] Read at the signal's own bar — see ReadSignalSurvival().
    bool g3_pass = true;
-   double survival = ReadSignalBuffer(BUF_PROB_SURVIVAL);
+   double survival = ReadSignalSurvival();
    if(InpUseGate3Staleness && survival != EMPTY_VALUE && survival < InpMaxSurvivalFloor)
       g3_pass = false;
 
@@ -2708,7 +2768,7 @@ bool TryExecuteSignal(bool isRetry)
    bool g8_pass = true;
    if(InpUseADXGate)
    {
-      string adxGateVar = "QE_ADXGatePassed_" + Symbol();
+      string adxGateVar = "QE_ADXGatePassed_" + QEGVScope();
       if(GlobalVariableCheck(adxGateVar))
          g8_pass = (GlobalVariableGet(adxGateVar) != 0.0);
    }
@@ -2717,7 +2777,7 @@ bool TryExecuteSignal(bool isRetry)
    bool g9_pass = true;
    if(InpUseEconCalGate)
    {
-      string econGateVar = "QE_EconBlackout_" + Symbol();
+      string econGateVar = "QE_EconBlackout_" + QEGVScope();
       if(GlobalVariableCheck(econGateVar))
          g9_pass = (GlobalVariableGet(econGateVar) == 0.0);
    }
@@ -2909,17 +2969,36 @@ bool TryExecuteSignal(bool isRetry)
       }
    }
 
+   bool probValid = MathIsValidNumber(probTP1) && probTP1 >= 0 && probTP1 <= 100;
+   bool g13_pass  = !InpUseGate13ProbTP1 || (probValid && probTP1 >= InpMinProbTP1Pct);
+
+   // --- Gate 14: Signal Edge% (survivalRatio * 100%, chart Edge:X%) ---
+   double survivalG14 = survival;
+   if(survivalG14 == EMPTY_VALUE)
+   {
+      string symSurv = "QE_SigSurvival_" + QEGVScope();
+      if(GlobalVariableCheck(symSurv)) survivalG14 = GlobalVariableGet(symSurv);
+   }
+   bool edgeValid = (survivalG14 != EMPTY_VALUE && MathIsValidNumber(survivalG14) && survivalG14 >= 0.0 && survivalG14 <= 1.0);
+   double edgePct = edgeValid ? (survivalG14 * 100.0) : -1.0;
+   bool g14_pass = !InpUseGate14Edge || (edgeValid && edgePct >= InpMinEdgePct);
+   if(!g14_pass && !isRetry)
+      Print("[QuantEdge EA] Gate 14 FAIL: Edge=", (edgeValid ? DoubleToString(edgePct, 0) + "%" : "N/A"),
+            " < min ", DoubleToString(InpMinEdgePct, 0), "%");
+
    bool allPass = g1_pass && g2_pass && g3_pass && g4_pass && g5_pass && g6_pass
-                  && g7_pass && g8_pass && g9_pass && g10_pass && g11_pass && g12_pass;
+                  && g7_pass && g8_pass && g9_pass && g10_pass && g11_pass && g12_pass && g13_pass && g14_pass;
 
    string dirStr  = (direction > 0) ? "BUY" : "SELL";
 
    {
-      string gateStr = StringFormat("G1:%s G2:%s G3:%s G4:%s G5:%s G6:%s G7:%s G8:%s G9:%s G10:%s G11:%s G12:%s",
+      string gateStr = StringFormat("G1:%s G2:%s G3:%s G4:%s G5:%s G6:%s G7:%s G8:%s G9:%s G10:%s G11:%s G12:%s G13:%s G14:%s",
          g1_pass?"PASS":"FAIL", g2_pass?"PASS":"FAIL", g3_pass?"PASS":"FAIL",
          g4_pass?"PASS":"FAIL", g5_pass?"PASS":"FAIL", g6_pass?"PASS":"FAIL",
          g7_pass?"PASS":"FAIL", g8_pass?"PASS":"FAIL", g9_pass?"PASS":"FAIL",
-         g10_pass?"PASS":"FAIL", g11_pass?"PASS":"FAIL", g12_pass?"PASS":"FAIL");
+         g10_pass?"PASS":"FAIL", g11_pass?"PASS":"FAIL", g12_pass?"PASS":"FAIL",
+         !InpUseGate13ProbTP1?"OFF":(g13_pass?"PASS":"FAIL"),
+         !InpUseGate14Edge?"OFF":(g14_pass?"PASS":"FAIL"));
 
       // [GATE-LOG-FIX] A signal picked up via the tick-level retry path (e.g.
       // right after OnInit's startup rescan on EA reload/TF switch) is
@@ -2930,13 +3009,15 @@ bool TryExecuteSignal(bool isRetry)
       // (gate flips, or direction/case changes) so nothing is spammed every
       // tick, but a currently-blocked signal is still visible at least once
       // and again whenever its blocking reason changes.
-      string gateKey = StringFormat("%s|%d|%s|%s", dirStr, caseNum, gateStr, allPass ? "TRADE" : "SKIP");
+      string gateKey = StringFormat("%s|%d|%d|%d|%s|%s", dirStr, caseNum, recLevelInt, (int)MathRound(confidence), gateStr, allPass ? "TRADE" : "SKIP");
       static string s_lastGateKey = "";
       if(!isRetry || gateKey != s_lastGateKey)
       {
          Print("[QuantEdge EA] ", dirStr, " Case=", caseNum,
                " Rec=", RecLevelName(recLevelInt), " Conf=", (int)MathRound(confidence),
-               " EV=", DoubleToString(ev, 2), "R Prob=", DoubleToString(probTP1, 1), "%",
+               " EV=", DoubleToString(ev, 2), "R Prob=", (probValid ? DoubleToString(probTP1, 2) + "%" : "N/A"),
+               " Edge=", (edgeValid ? DoubleToString(edgePct, 0) + "%" : "N/A"),
+               (InpUseGate13ProbTP1 ? " MinProb=" + DoubleToString(InpMinProbTP1Pct, 2) + "%" : ""),
                " Risk=", DoubleToString(riskPct, 2), "% | ", gateStr,
                " => ", (allPass ? "TRADE" : "SKIP"), isRetry ? " (retry)" : "");
          s_lastGateKey = gateKey;
@@ -3189,7 +3270,7 @@ void OnTick()
    CheckRecoveryAutoOff();
 
    // Poll for close commands from indicator's Manual Trading panel
-   string closeGV = "QE_CloseCmd_" + Symbol();
+   string closeGV = "QE_CloseCmd_" + QEGVScope();
    if(GlobalVariableCheck(closeGV))
    {
       int cmd = (int)GlobalVariableGet(closeGV) - 1;
@@ -3325,9 +3406,12 @@ void OnTick()
          g_sigRecLevel   = recLevel;
          g_sigConfidence = confidence;
          g_sigEV         = ev;
+         g_sigBaseEV     = ev;
          g_sigRiskPct    = riskPct;
          g_sigProbTP1    = probTP1;
          g_sigBarTime    = iTime(Symbol(), Period(), foundShift);
+         g_sigGVSeq      = fromGV ? GlobalVariableGet("QE_SigSeq_" + QEGVScope()) : 0;
+         g_sigGVPubTime  = (fromGV && GlobalVariableCheck("QE_SigPubTime_" + QEGVScope())) ? GlobalVariableGet("QE_SigPubTime_" + QEGVScope()) : 0;
 
          if(TryExecuteSignal(false))
             return;
@@ -3366,10 +3450,45 @@ void OnTick()
          }
       }
 
-      // Re-read buffers if they were initially empty/fallback.
-      // [GATE3-FIX] At the signal's own bar, not a hardcoded shift=1 — these
-      // buffers only ever carry data there.
-      if(g_sigRecLevel == (double)REC_WAIT && g_sigConfidence == 0 && g_sigEV == 0)
+      // Sync cached signal state whenever Chart Indicator publishes a newer GV sequence or timestamp
+      // for the same bar (e.g. after Brier GV update or indicator/chart reload).
+      if(!(bool)MQLInfoInteger(MQL_TESTER) && g_sigBarTime > 0)
+      {
+         string symGV = QEGVScope();
+         double curSeq = GlobalVariableGet("QE_SigSeq_" + symGV);
+         double curPub = GlobalVariableCheck("QE_SigPubTime_" + symGV) ? GlobalVariableGet("QE_SigPubTime_" + symGV) : 0;
+         if(curSeq > 0 && ((long)curSeq % 2) == 0 && (curSeq != g_sigGVSeq || curPub != g_sigGVPubTime || g_sigGVSeq == 0))
+         {
+            double uBuy = EMPTY_VALUE, uSell = EMPTY_VALUE;
+            int    uShift = -1;
+            double uEn = EMPTY_VALUE, uSL = EMPTY_VALUE, uTP1 = EMPTY_VALUE, uTP2 = EMPTY_VALUE, uTP3 = EMPTY_VALUE;
+            double uRL = EMPTY_VALUE, uCF = EMPTY_VALUE, uEV = EMPTY_VALUE, uRK = EMPTY_VALUE, uPT1 = EMPTY_VALUE;
+            if(ReadSignalFromGV(uBuy, uSell, uShift, uEn, uSL, uTP1, uTP2, uTP3, uRL, uCF, uEV, uRK, uPT1) &&
+               uShift > 0 && iTime(Symbol(), Period(), uShift) == g_sigBarTime)
+            {
+               double oldCF = g_sigConfidence, oldPT1 = g_sigProbTP1, oldRL = g_sigRecLevel;
+               g_sigGVSeq     = curSeq;
+               g_sigGVPubTime = curPub;
+               if(uRL  != EMPTY_VALUE) g_sigRecLevel   = uRL;
+               if(uCF  != EMPTY_VALUE) g_sigConfidence = uCF;
+               if(uEV  != EMPTY_VALUE) { g_sigEV = uEV; g_sigBaseEV = uEV; }
+               if(uRK  != EMPTY_VALUE) g_sigRiskPct    = uRK;
+               if(uPT1 != EMPTY_VALUE) g_sigProbTP1    = uPT1;
+               if(MathAbs(g_sigConfidence - oldCF) >= 0.5 ||
+                  MathAbs(g_sigProbTP1 - oldPT1) >= 0.05 ||
+                  (int)MathRound(g_sigRecLevel) != (int)MathRound(oldRL))
+               {
+                  Print("[QuantEdge EA] GV resynced from chart: Rec=", RecLevelName((int)MathRound(g_sigRecLevel)),
+                        " Conf=", (int)MathRound(g_sigConfidence),
+                        " EV=", DoubleToString(g_sigEV, 2), "R",
+                        " Prob=", DoubleToString(g_sigProbTP1, 2), "%");
+               }
+            }
+         }
+      }
+
+      // Re-read iCustom buffers only when NOT consuming Chart Indicator's GV snapshot
+      if(g_sigGVSeq == 0 && (g_sigRecLevel >= (double)REC_WAIT || g_sigConfidence == 0))
       {
          double rl = ReadSignalBuffer(BUF_REC_LEVEL);
          double cf = ReadSignalBuffer(BUF_REC_CONFIDENCE);
@@ -3380,9 +3499,52 @@ void OnTick()
             double ev2 = ReadSignalBuffer(BUF_REC_EV);
             double rk2 = ReadSignalBuffer(BUF_REC_RISK);
             double pt2 = ReadSignalBuffer(BUF_PROB_TP1);
-            if(ev2 != EMPTY_VALUE) g_sigEV      = ev2;
+            if(ev2 != EMPTY_VALUE) { g_sigEV = ev2; g_sigBaseEV = ev2; }
             if(rk2 != EMPTY_VALUE) g_sigRiskPct  = rk2;
             if(pt2 != EMPTY_VALUE) g_sigProbTP1  = pt2;
+         }
+      }
+      {
+         double ptBase = g_sigProbTP1;
+         double ptDec  = EMPTY_VALUE;
+         if(g_sigGVSeq == 0 || (bool)MQLInfoInteger(MQL_TESTER))
+         {
+            ptBase = ReadSignalBuffer(BUF_PROB_TP1);
+            ptDec  = ReadSignalBuffer(BUF_PROB_DECAYED_TP1);
+         }
+         else
+         {
+            string symDec = QEGVScope();
+            if(GlobalVariableCheck("QE_SigProbTP1_" + symDec))
+               ptBase = GlobalVariableGet("QE_SigProbTP1_" + symDec);
+            if(GlobalVariableCheck("QE_SigTime_" + symDec) &&
+               (datetime)GlobalVariableGet("QE_SigTime_" + symDec) == g_sigBarTime &&
+               GlobalVariableCheck("QE_SigDecayedTP1_" + symDec))
+               ptDec = GlobalVariableGet("QE_SigDecayedTP1_" + symDec);
+         }
+         if(ptBase != EMPTY_VALUE && ptBase > 0)
+         {
+            double pRetry = (ptDec != EMPTY_VALUE && ptDec > 0) ? MathMin(ptBase, ptDec) : ptBase;
+            g_sigProbTP1 = pRetry;
+            double baseEV = (g_sigBaseEV != EMPTY_VALUE) ? g_sigBaseEV : g_sigEV;
+            g_sigEV = baseEV;
+            double mktRetry = (g_sigDirection > 0)
+                              ? SymbolInfoDouble(Symbol(), SYMBOL_ASK)
+                              : SymbolInfoDouble(Symbol(), SYMBOL_BID);
+            if(g_sigSL > 0 && g_sigTP1 > 0 &&
+               ((g_sigDirection > 0 && mktRetry > g_sigSL && mktRetry < g_sigTP1) ||
+                (g_sigDirection < 0 && mktRetry < g_sigSL && mktRetry > g_sigTP1)))
+            {
+               double slDistNow = MathAbs(mktRetry - g_sigSL);
+               double tpDistNow = MathAbs(g_sigTP1 - mktRetry);
+               if(slDistNow > 0)
+               {
+                  double rrFillNow = tpDistNow / slDistNow;
+                  double w = pRetry / 100.0;
+                  double evFillNow = w * rrFillNow - (1.0 - w);
+                  g_sigEV = MathMin(baseEV, evFillNow);
+               }
+            }
          }
       }
       // Re-read entry/sl/tp if they were fallback values
@@ -3430,8 +3592,11 @@ void OnDeinit(const int reason)
    // set of markers that nothing maintains. Unconditional: these are stale
    // whatever the deinit reason.
    QEEA_CleanupLegacyArrows();
-   GlobalVariableDel("QE_BrierMinN_"  + Symbol());
-   GlobalVariableDel("QE_BrierFloor_" + Symbol());
+   if(reason == REASON_REMOVE || reason == REASON_CHARTCLOSE)
+   {
+      GlobalVariableDel("QE_BrierMinN_"  + QEGVScope());
+      GlobalVariableDel("QE_BrierFloor_" + QEGVScope());
+   }
    if(g_researchFH != INVALID_HANDLE)
    {
       FileClose(g_researchFH);

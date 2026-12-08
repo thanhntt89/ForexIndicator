@@ -1,4 +1,4 @@
-﻿//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //|                                              WalkForward.mqh       |
 //|                         QuantEdge - Walk-Forward Validation      |
 //|                                                                    |
@@ -59,19 +59,11 @@ int GetTrainingSplitIndex()
 //|                                                                    |
 //| Uses IS-only signals (splitIdx parameter) to prevent lookahead.    |
 //+------------------------------------------------------------------+
-void CalculateInformationCoefficient(int splitIdx)
+void CalculateInformationCoefficient(datetime splitTime)
 {
    // [PROB-FIX-6] Cache per (outcomeCount, splitIdx).
    // IC only changes when new outcomes are resolved or the IS/OOS split shifts.
    // Avoids O(outcomeCount × splitIdx) join on every new bar.
-   static int s_icGen          = -1;
-   static int s_icOutcomeCount = -1;
-   static int s_icSplitIdx    = -1;
-   if(s_icGen != g_tfGeneration) { s_icGen = g_tfGeneration; s_icOutcomeCount = -1; }
-   if(s_icOutcomeCount == g_outcomeCount && s_icSplitIdx == splitIdx) return;
-   s_icOutcomeCount = g_outcomeCount;
-   s_icSplitIdx     = splitIdx;
-
    g_walkForward.infoCoeff  = 0.0;
    g_walkForward.icSamples  = 0;
    if(g_outcomeCount < 10 || g_signalCount < 5) return;
@@ -88,12 +80,13 @@ void CalculateInformationCoefficient(int splitIdx)
 
    for(int i = 0; i < g_outcomeCount && n < 200; i++)
    {
-      if(g_outcomes[i].outcome == 0) continue;   // pending
+      if(MathAbs(g_outcomes[i].outcome) != 1 || g_outcomes[i].outcomeTime <= 0 || g_outcomes[i].outcomeTime >= splitTime) continue;
 
       // Match outcome to its IS signal by signalTime
-      for(int s = 0; s < splitIdx && s < g_signalCount; s++)
+      for(int s = 0; s < g_signalCount; s++)
       {
          if(g_signals[s].signalTime != g_outcomes[i].signalTime) continue;
+         if(g_signals[s].caseNumber != g_outcomes[i].caseNumber || g_signals[s].isBuySignal != g_outcomes[i].isBuy) continue;
          if(g_signals[s].angleStrength <= 0.1) break;  // no usable score
          icX[n] = g_signals[s].angleStrength;
          icY[n] = (g_outcomes[i].outcome > 0) ? 1.0 : -1.0;
@@ -140,21 +133,27 @@ void CalculateWalkForwardMetrics()
    if(!InpUseWalkForward) return;
    if(g_outcomeCount < 15) return;  // Need minimum data
 
-   int splitIndex = GetTrainingSplitIndex();
-   if(splitIndex >= g_outcomeCount) return;
+   SortOutcomesByTime();
+   int resolved[];
+   ArrayResize(resolved, g_outcomeCount);
+   int count = 0;
+   for(int i=0; i<g_outcomeCount; i++)
+      if(MathAbs(g_outcomes[i].outcome)==1 && g_outcomes[i].outcomeTime > 0)
+         resolved[count++] = i;
+   if(count < 15) return;
+   int splitIndex = (int)(count*(1.0-MathMax(10.0,MathMin(30.0,InpOOSPercent))/100.0));
+   splitIndex = MathMin(count-5,MathMax(10,splitIndex));
 
    // Count IS wins/losses
    int isWins = 0, isLosses = 0;
    int oosWins = 0, oosLosses = 0;
 
-   datetime splitTime = (splitIndex < g_signalCount) ?
-      g_signals[splitIndex].signalTime : (datetime)0;
-
-   for(int i = 0; i < g_outcomeCount; i++)
+   datetime splitTime = g_outcomes[resolved[splitIndex]].signalTime;
+   for(int j=0; j<count; j++)
    {
-      if(g_outcomes[i].outcome == 0) continue;
-      bool isInSample = (g_outcomes[i].signalTime < splitTime);
-
+      int i = resolved[j];
+      bool isInSample = g_outcomes[i].signalTime < splitTime;
+      if(isInSample && g_outcomes[i].outcomeTime >= splitTime) continue;
       if(isInSample)
       {
          if(g_outcomes[i].outcome > 0) isWins++;
@@ -186,7 +185,7 @@ void CalculateWalkForwardMetrics()
       g_walkForward.overfitRatio = 1.0;  // Both zero
 
    // Information Coefficient computation (called here so it shares the split index).
-   CalculateInformationCoefficient(splitIndex);
+   CalculateInformationCoefficient(splitTime);
 
    // Anti-overfitting: robustness check (Pardo 2008 standard).
    //
@@ -208,27 +207,27 @@ void CalculateWalkForwardMetrics()
    bool enoughOOS  = (g_walkForward.oosSamples >= 15);
    g_walkForward.isRobust = !enoughOOS || (ratioOK && absoluteOK && hasWins);
 
-   CalculateRollingWalkForward();
-   CalculatePermutationPValue();
+   CalculateRollingWalkForward(resolved,count);
+   CalculatePermutationPValue(splitTime);
 }
 
 //+------------------------------------------------------------------+
 //| Rolling Walk-Forward: K overlapping windows for median overfit     |
 //| ratio. Single split can be lucky; median of K splits is robust.   |
 //+------------------------------------------------------------------+
-void CalculateRollingWalkForward()
+void CalculateRollingWalkForward(const int &resolved[], int count)
 {
    g_walkForward.rollingCount = 0;
    g_walkForward.medianRatio  = g_walkForward.overfitRatio;
    for(int r = 0; r < 5; r++) g_walkForward.rollingRatios[r] = 1.0;
 
-   if(!InpUseWalkForward || g_outcomeCount < 30) return;
+   if(!InpUseWalkForward || count < 30) return;
 
    int K = 5;
    int minIS = 10, minOOS = 5;
    while(K > 2)
    {
-      int windowSize = g_outcomeCount / K;
+      int windowSize = count / K;
       int oosSize = (int)(windowSize * 0.2);
       int isSize  = windowSize - oosSize;
       if(isSize >= minIS && oosSize >= minOOS) break;
@@ -236,23 +235,25 @@ void CalculateRollingWalkForward()
    }
    if(K < 2) return;
 
-   int step = (g_outcomeCount - g_outcomeCount / K) / MathMax(1, K - 1);
+   int step = (count - count / K) / MathMax(1, K - 1);
    if(step < 1) step = 1;
-   int windowSize = g_outcomeCount / K;
+   int windowSize = count / K;
    int validK = 0;
 
    for(int w = 0; w < K && validK < 5; w++)
    {
       int wStart = w * step;
-      int wEnd   = MathMin(wStart + windowSize, g_outcomeCount);
+      int wEnd   = MathMin(wStart + windowSize, count);
       int splitPt = wStart + (int)((wEnd - wStart) * 0.8);
 
       int isW = 0, isL = 0, oosW = 0, oosL = 0;
-      for(int i = wStart; i < wEnd; i++)
+      for(int j = wStart; j < wEnd; j++)
       {
-         if(g_outcomes[i].outcome == 0) continue;
-         if(i < splitPt)
+         int i = resolved[j];
+         datetime boundary = g_outcomes[resolved[splitPt]].signalTime;
+         if(g_outcomes[i].signalTime < boundary)
          {
+            if(g_outcomes[i].outcomeTime >= boundary) continue;
             if(g_outcomes[i].outcome > 0) isW++; else isL++;
          }
          else
@@ -274,7 +275,7 @@ void CalculateRollingWalkForward()
    if(validK < 2) return;
 
    // Median via insertion sort (K <= 5)
-   double sorted[5];
+   double sorted[5]; ArrayInitialize(sorted,0.0);
    for(int i = 0; i < validK; i++) sorted[i] = g_walkForward.rollingRatios[i];
    for(int i = 1; i < validK; i++)
    {
@@ -283,7 +284,7 @@ void CalculateRollingWalkForward()
       while(j >= 0 && sorted[j] > key) { sorted[j+1] = sorted[j]; j--; }
       sorted[j+1] = key;
    }
-   g_walkForward.medianRatio = sorted[validK / 2];
+   g_walkForward.medianRatio = (sorted[(validK-1)/2]+sorted[validK/2])*0.5;
 
    if(g_walkForward.medianRatio >= 1.15)
       g_walkForward.isRobust = false;
@@ -294,52 +295,39 @@ void CalculateRollingWalkForward()
 //| Shuffles outcome directions 100 times, counts how often shuffled  |
 //| edge >= actual edge. p-value < 0.05 = significant.                |
 //+------------------------------------------------------------------+
-void CalculatePermutationPValue()
+void CalculatePermutationPValue(datetime splitTime)
 {
-   static int    s_permGen = -1;
-   static int    s_permN   = -1;
-   static double s_permRes = 1.0;
-   if(s_permGen != g_tfGeneration) { s_permGen = g_tfGeneration; s_permN = -1; }
-   if(s_permN == g_outcomeCount)
+   // Conditional on a barrier hit. Entry/exit are already side-specific executable prices.
+   double returns[];
+   ArrayResize(returns,g_outcomeCount);
+   int n=0;
+   double sum=0.0;
+   for(int i=0; i<g_outcomeCount; i++)
    {
-      g_walkForward.permPValue = s_permRes;
-      return;
+      if(g_outcomes[i].signalTime < splitTime || MathAbs(g_outcomes[i].outcome)!=1) continue;
+      double entry=g_outcomes[i].entryPrice, sl=g_outcomes[i].stopLoss, tp=g_outcomes[i].takeProfit1;
+      if(entry<=0 || sl<=0 || tp<=0 || MathAbs(entry-sl)<_Point) continue;
+      double r = g_outcomes[i].outcome>0 ? MathAbs(tp-entry)/MathAbs(entry-sl) : -1.0;
+      returns[n++]=r;
+      sum+=r;
    }
-   s_permN = g_outcomeCount;
-
-   g_walkForward.permPValue = 1.0;
-   if(g_outcomeCount < 20) { s_permRes = 1.0; return; }
-
-   // Compute actual win rate from outcomes
-   int wins = 0, total = 0;
-   for(int i = 0; i < g_outcomeCount; i++)
+   g_walkForward.permPValue=1.0;
+   if(n<15 || sum<=0.0) return;
+   double mean=sum/n;
+   uint seed=2463534242;
+   int exceed=0;
+   for(int rep=0;rep<399;rep++)
    {
-      if(g_outcomes[i].outcome == 0) continue;
-      total++;
-      if(g_outcomes[i].outcome > 0) wins++;
-   }
-   if(total < 10) { s_permRes = 1.0; return; }
-   double actualWR = (double)wins / (double)total;
-
-   // LCG random number generator (deterministic, no MathRand dependency)
-   long seed = (long)g_signals[0].signalTime + (long)total;
-   int nPerm = 100;
-   int countBetter = 0;
-
-   for(int p = 0; p < nPerm; p++)
-   {
-      int shuffledWins = 0;
-      for(int i = 0; i < total; i++)
+      double nullSum=0.0;
+      for(int k=0;k<n;k+=5)
       {
-         seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
-         if((seed % 2) == 0) shuffledWins++;
+         seed ^= seed<<13; seed ^= seed>>17; seed ^= seed<<5;
+         int start=(int)(seed%(uint)n);
+         for(int j=0;j<5 && k+j<n;j++) nullSum+=returns[(start+j)%n]-mean;
       }
-      double shuffledWR = (double)shuffledWins / (double)total;
-      if(shuffledWR >= actualWR) countBetter++;
+      if(nullSum>=sum) exceed++;
    }
-
-   s_permRes = (double)(countBetter + 1) / (double)(nPerm + 1);
-   g_walkForward.permPValue = s_permRes;
+   g_walkForward.permPValue=(1.0+exceed)/400.0;
 }
 
 //+------------------------------------------------------------------+
@@ -384,7 +372,7 @@ string GetWalkForwardDisplay()
    if(!InpUseWalkForward)
       return("Walk-Forward: OFF");
 
-   if(g_walkForward.isSamples < 5 || g_walkForward.oosSamples < 3)
+   if(g_walkForward.isSamples < 5 || g_walkForward.oosSamples < 15)
       return("Walk-Forward: Insufficient data (need more signals)");
 
    bool noWins = (g_walkForward.isWinRate == 0 && g_walkForward.oosWinRate == 0);
@@ -422,7 +410,7 @@ string GetWalkForwardDisplay()
 color GetWalkForwardColor()
 {
    if(!InpUseWalkForward) return(clrGray);
-   if(g_walkForward.isSamples < 5 || g_walkForward.oosSamples < 3) return(clrGray);
+   if(g_walkForward.isSamples < 5 || g_walkForward.oosSamples < 15) return(clrGray);
    if(g_walkForward.isWinRate == 0 && g_walkForward.oosWinRate == 0) return(clrGray);
    if(g_walkForward.isRobust) return(clrLime);
    return(clrOrange);
@@ -633,60 +621,55 @@ color GetRegimeColor()
 //| Update spread regime data                                          |
 //| Track rolling average spread and detect anomalies                   |
 //+------------------------------------------------------------------+
-void UpdateSpreadRegime()
+void UpdateSpreadRegime(double closedBarSpread = 0.0, bool forceReset = false)
 {
-   // [PROB-FIX-7] Per-bar cache — 50 iATR calls for avgATR; only recompute on new bar.
-   // currentSpread updates every tick (live), avgSpread/ratio only need per-bar refresh.
-   static datetime s_spreadBarTime = 0;
-   datetime s_spreadCurBar = iTime(NULL, 0, 0);
-   bool spreadNewBar = (s_spreadCurBar != s_spreadBarTime);
-   if(spreadNewBar) s_spreadBarTime = s_spreadCurBar;
+   // [Plan 2.6 / R1-MAJ-7] Winsorized EWMA with true 3-hour half-life (ln(2) factor)
+   // and live intra-bar max spread tracking so news/rollover spikes cannot poison baseline.
+   static datetime s_spreadBarTime   = 0;
+   static double   s_emaSpread       = 0.0;
+   static double   s_barMaxSpread    = 0.0;
 
-   g_spreadRegime.currentSpread = MarketInfo(Symbol(), MODE_SPREAD) * _Point;
+   datetime curBar = iTime(NULL, 0, 0);
+   bool spreadNewBar = (curBar != s_spreadBarTime);
 
-   if(!spreadNewBar)
+   double liveSpread = MarketInfo(Symbol(), MODE_SPREAD) * _Point;
+   if(liveSpread <= 0 && closedBarSpread > 0) liveSpread = closedBarSpread;
+
+   if(forceReset || s_emaSpread <= 0.0)
    {
-      // Tick-level: recompute ratio from live spread vs cached avgSpread
-      if(g_spreadRegime.avgSpread > 0)
-         g_spreadRegime.spreadRatio = g_spreadRegime.currentSpread / g_spreadRegime.avgSpread;
-      g_spreadRegime.isSpike   = (g_spreadRegime.spreadRatio > InpSpreadSpikeMulti);
-      g_spreadRegime.isExtreme = (g_spreadRegime.spreadRatio > InpSpreadSpikeMulti * 1.5);
-      return;
+      // Seed baseline from recent closed spreads or liveSpread
+      double seed = (closedBarSpread > 0.0) ? closedBarSpread : liveSpread;
+      s_emaSpread     = MathMax(seed, _Point);
+      s_barMaxSpread  = liveSpread;
+      s_spreadBarTime = curBar;
+   }
+   else if(spreadNewBar)
+   {
+      double obs = (closedBarSpread > 0.0) ? closedBarSpread : liveSpread;
+      if(obs > 0.0)
+      {
+         int tfSec = MathMax(PeriodSeconds(PERIOD_CURRENT), 60);
+         double alpha = 1.0 - MathExp(-0.69314718 * (double)tfSec / 10800.0); // 180-min half-life
+         double cappedIn = MathMin(obs, 1.35 * s_emaSpread);
+         s_emaSpread = (1.0 - alpha) * s_emaSpread + alpha * cappedIn;
+      }
+      s_spreadBarTime = curBar;
+      s_barMaxSpread  = liveSpread;
+   }
+   else if(!IsBacktestMode())
+   {
+      if(liveSpread > s_barMaxSpread) s_barMaxSpread = liveSpread;
    }
 
-   // [PERF-FIX P2-3] Removed dead loop (lines 452-458) that summed currentSpread 50 times
-   // producing sumSpread = 50 * currentSpread, which was never used.
-   // ATR-based estimation below is the actual spread approximation.
-   double curATR = iATR(NULL, 0, 14, 0);
-   double avgATR = 0;
-   int atrCnt = 0;
-   for(int i = 1; i <= 50 && i < Bars; i++)
-   {
-      avgATR += iATR(NULL, 0, 14, i);
-      atrCnt++;
-   }
-   if(atrCnt > 0) avgATR /= atrCnt;
+   double effSpread = (!IsBacktestMode() && s_barMaxSpread > liveSpread)
+                      ? MathMax(liveSpread, 0.7 * s_barMaxSpread)
+                      : liveSpread;
 
-   // Estimate average spread from current spread × ATR ratio
-   if(avgATR > 0 && curATR > 0)
-   {
-      double normalizedSpread = g_spreadRegime.currentSpread * (avgATR / curATR);
-      g_spreadRegime.avgSpread = normalizedSpread;
-   }
-   else
-   {
-      g_spreadRegime.avgSpread = g_spreadRegime.currentSpread;
-   }
-
-   // Calculate ratio
-   if(g_spreadRegime.avgSpread > 0)
-      g_spreadRegime.spreadRatio = g_spreadRegime.currentSpread / g_spreadRegime.avgSpread;
-   else
-      g_spreadRegime.spreadRatio = 1.0;
-
-   // Detect anomalies
-   g_spreadRegime.isSpike = (g_spreadRegime.spreadRatio > InpSpreadSpikeMulti);
-   g_spreadRegime.isExtreme = (g_spreadRegime.spreadRatio > InpSpreadSpikeMulti * 1.5);
+   g_spreadRegime.currentSpread = effSpread;
+   g_spreadRegime.avgSpread     = MathMax(s_emaSpread, _Point);
+   g_spreadRegime.spreadRatio   = g_spreadRegime.currentSpread / g_spreadRegime.avgSpread;
+   g_spreadRegime.isSpike       = (g_spreadRegime.spreadRatio > InpSpreadSpikeMulti);
+   g_spreadRegime.isExtreme     = (g_spreadRegime.spreadRatio > InpSpreadSpikeMulti * 1.5);
 }
 
 //+------------------------------------------------------------------+

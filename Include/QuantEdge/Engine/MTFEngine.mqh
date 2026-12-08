@@ -76,7 +76,7 @@ void MTF_BuildRamBuffer(int slot, int tf)
 
    // Fetch raw RSI array once — shift 0=most recent, higher=older
    // Need barsToLoad + (BBPeriod-1) for SMA of oldest bar
-   int rawCount = barsToLoad + InpBBPeriod;
+   int rawCount = barsToLoad + MathMax(InpBBPeriod, MathMax(InpFastMAPeriod, InpSignalMAPeriod));
    double rawRSI[];
    ArrayResize(rawRSI, rawCount);
 
@@ -84,8 +84,8 @@ void MTF_BuildRamBuffer(int slot, int tf)
    for(int b = 0; b < rawCount; b++)
    {
       double v = EMPTY_VALUE;
-      if(useNorm) v = GetNormMTF_RSI(slot, tf, b);
-      if(v == EMPTY_VALUE) v = iRSI(NULL, tf, InpRSIPeriod, InpPrice, b);
+      if(useNorm) v = GetNormMTF_RSI(slot, tf, b + 1);
+      if(v == EMPTY_VALUE) v = iRSI(NULL, tf, InpRSIPeriod, InpPrice, b + 1);
       rawRSI[b] = (v <= 0 || v == EMPTY_VALUE) ? 50.0 : v;
    }
 
@@ -99,7 +99,7 @@ void MTF_BuildRamBuffer(int slot, int tf)
       g_mtfRamGreen  [slot][s] = gv / InpFastMAPeriod;
       g_mtfRamRed    [slot][s] = rv / InpSignalMAPeriod;
       g_mtfRamOrange [slot][s] = ov / InpBBPeriod;
-      g_mtfRamBarTime[slot][s] = iTime(NULL, tf, s);
+      g_mtfRamBarTime[slot][s] = iTime(NULL, tf, s + 1);
    }
 
    g_mtfRamCount[slot]    = barsToLoad;
@@ -116,7 +116,9 @@ void MTF_UpdateRamBuffer(int slot, int tf)
 {
    if(!g_mtfRamReady[slot]) return;
 
-   datetime newBarTime = iTime(NULL, tf, 0);
+   datetime newBarTime = iTime(NULL, tf, 1);
+   if(newBarTime <= 0) return;
+   if(iTime(NULL, tf, 2) != g_mtfRamLastTime[slot] && newBarTime != g_mtfRamLastTime[slot]) { MTF_BuildRamBuffer(slot, tf); return; }
    if(newBarTime == g_mtfRamLastTime[slot]) return;  // Same HTF bar, no update needed
 
    // Shift existing bars right by 1 (drop oldest if buffer full)
@@ -131,15 +133,15 @@ void MTF_UpdateRamBuffer(int slot, int tf)
    if(g_mtfRamCount[slot] < MTF_RAM_BARS) g_mtfRamCount[slot]++;
 
    // Fetch raw RSI for new bar at shift=0, need BBPeriod bars of history
-   int rawNeeded = InpBBPeriod + 1;
+   int rawNeeded = MathMax(InpBBPeriod, MathMax(InpFastMAPeriod, InpSignalMAPeriod));
    double rawRSI[];
    ArrayResize(rawRSI, rawNeeded);
    bool useNorm = (g_gmtMTFNormNeeded && (slot == 4 || slot == 5));
    for(int j = 0; j < rawNeeded; j++)
    {
       double v = EMPTY_VALUE;
-      if(useNorm) v = GetNormMTF_RSI(slot, tf, j);
-      if(v == EMPTY_VALUE) v = iRSI(NULL, tf, InpRSIPeriod, InpPrice, j);
+      if(useNorm) v = GetNormMTF_RSI(slot, tf, j + 1);
+      if(v == EMPTY_VALUE) v = iRSI(NULL, tf, InpRSIPeriod, InpPrice, j + 1);
       rawRSI[j] = (v <= 0 || v == EMPTY_VALUE) ? 50.0 : v;
    }
 
@@ -195,13 +197,13 @@ void MTF_UpdateAllRamBuffers()
 //| Get trend from RAM buffer slot                                     |
 //| greenDelta uses bar[2] vs bar[0] (same 2-bar lookback as before)  |
 //+------------------------------------------------------------------+
-int GetMTFTrend(int slot)
+int GetMTFTrend(int slot, int offset = 0)
 {
    if(!g_mtfRamReady[slot] || g_mtfRamCount[slot] < 1) return(0);
-   double gv = g_mtfRamGreen[slot][0];
-   double rv = g_mtfRamRed  [slot][0];
+   double gv = g_mtfRamGreen[slot][offset];
+   double rv = g_mtfRamRed  [slot][offset];
    if(gv == 0 || rv == 0) return(0);
-   double greenOld  = (g_mtfRamCount[slot] >= 3) ? g_mtfRamGreen[slot][2] : gv;
+   double greenOld  = (g_mtfRamCount[slot] >= offset + 3) ? g_mtfRamGreen[slot][offset+2] : gv;
    double greenDelta = gv - greenOld;
    if(gv > rv && greenDelta >= InpAngleThreshold * 0.5) return(1);
    if(gv < rv && greenDelta <= -InpAngleThreshold * 0.5) return(-1);
@@ -231,16 +233,19 @@ string GetMTFStatusText(int trend, double greenVal, double redVal, double orange
 //| Add one MTF slot to g_mtfData[] — reads entirely from RAM buffer  |
 //| Zero iRSI() calls; cost = O(1) array reads                       |
 //+------------------------------------------------------------------+
-void CheckAndAddMTF(int slot, string tfName, bool enabled, int currentTF)
+void CheckAndAddMTF(int slot, string tfName, bool enabled, int currentTF, datetime decision)
 {
    int tf = MTFSlotTF(slot);
    if(!enabled || tf <= currentTF || g_mtfCount >= 6) return;
    if(!g_mtfRamReady[slot] || g_mtfRamCount[slot] < 1) return;
 
+   int offset = 0;
+   while(offset < g_mtfRamCount[slot] && g_mtfRamBarTime[slot][offset] + tf*60 > decision) offset++;
+   if(offset >= g_mtfRamCount[slot]) return;
    int idx = g_mtfCount;
-   double gv = g_mtfRamGreen  [slot][0];
-   double rv = g_mtfRamRed    [slot][0];
-   double ov = g_mtfRamOrange [slot][0];
+   double gv = g_mtfRamGreen  [slot][offset];
+   double rv = g_mtfRamRed    [slot][offset];
+   double ov = g_mtfRamOrange [slot][offset];
    if(gv == 0 && rv == 0) return;
 
    g_mtfData[idx].timeframe   = tf;
@@ -248,7 +253,7 @@ void CheckAndAddMTF(int slot, string tfName, bool enabled, int currentTF)
    g_mtfData[idx].greenValue  = gv;
    g_mtfData[idx].redValue    = rv;
    g_mtfData[idx].orangeValue = ov;
-   g_mtfData[idx].trend       = GetMTFTrend(slot);
+   g_mtfData[idx].trend       = GetMTFTrend(slot, offset);
    g_mtfData[idx].statusText  = GetMTFStatusText(g_mtfData[idx].trend, gv, rv, ov);
    g_mtfCount++;
 }
@@ -258,18 +263,19 @@ void CheckAndAddMTF(int slot, string tfName, bool enabled, int currentTF)
 //| 1. Update RAM buffers (only triggers on new HTF bar open)         |
 //| 2. Populate g_mtfData[] from RAM (O(1) per slot, no iRSI)        |
 //+------------------------------------------------------------------+
-void RefreshMTFData()
+void RefreshMTFData(datetime decision = 0)
 {
+   if(decision == 0) decision = TimeCurrent();
    MTF_UpdateAllRamBuffers();
 
    g_mtfCount = 0;
    int currentTF = Period();
-   CheckAndAddMTF(0, "M5",  InpMTF_M5,  currentTF);
-   CheckAndAddMTF(1, "M15", InpMTF_M15, currentTF);
-   CheckAndAddMTF(2, "M30", InpMTF_M30, currentTF);
-   CheckAndAddMTF(3, "H1",  InpMTF_H1,  currentTF);
-   CheckAndAddMTF(4, "H4",  InpMTF_H4,  currentTF);
-   CheckAndAddMTF(5, "D1",  InpMTF_D1,  currentTF);
+   CheckAndAddMTF(0, "M5",  InpMTF_M5,  currentTF, decision);
+   CheckAndAddMTF(1, "M15", InpMTF_M15, currentTF, decision);
+   CheckAndAddMTF(2, "M30", InpMTF_M30, currentTF, decision);
+   CheckAndAddMTF(3, "H1",  InpMTF_H1,  currentTF, decision);
+   CheckAndAddMTF(4, "H4",  InpMTF_H4,  currentTF, decision);
+   CheckAndAddMTF(5, "D1",  InpMTF_D1,  currentTF, decision);
 }
 
 //+------------------------------------------------------------------+

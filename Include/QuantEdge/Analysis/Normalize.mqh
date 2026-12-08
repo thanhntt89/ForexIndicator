@@ -121,24 +121,41 @@ string GetCleanSymbolName()
 // XM, FXPro, ThinkMarkets. Hardcoding = 2 year-round was wrong for March–October
 // (EU DST active), causing session blocks to map into wrong hour buckets for ~7 months/year.
 // EU DST rule: last Sunday in March 02:00 → last Sunday in October 03:00.
-int GuessEUBrokerOffset(datetime dt)
+int GuessUSNYCloseOffset(datetime dt)
 {
-   // [FIX compile] Dùng MqlDateTime struct thay TimeMonth/TimeDay/TimeDayOfWeek
-   // — MT5 không có các hàm standalone đó, MqlDateTime tương thích cả MT4+MT5.
+   // US NY-Close EET server (UTC+2 winter / UTC+3 summer):
+   // 2nd Sunday of March 09:00 server (02:00 NY) -> 1st Sunday of November 09:00 server.
    MqlDateTime mdt;
    TimeToStruct(dt, mdt);
    int month = mdt.mon;
    int day   = mdt.day;
    int dow   = mdt.day_of_week; // 0=Sunday
-   // Summer (DST active): April through September always UTC+3
-   if(month > 3 && month < 10) return(3);
-   // March: DST starts on last Sunday (day >= 25 is safe last-week guard)
-   if(month == 3 && day >= 25 && dow == 0) return(3);
-   // October: DST ends on last Sunday; before last week still UTC+3
-   if(month == 10 && day < 25)             return(3);
-   if(month == 10 && day >= 25 && dow > 0) return(3);
-   // Winter (DST inactive): UTC+2
-   return(2);
+   if(month < 3 || month > 11) return(2);
+   if(month > 3 && month < 11) return(3);
+   int firstSunday = 1 + ((7 - ((dow - (day - 1)) % 7 + 7) % 7) % 7);
+   if(month == 3)
+   {
+      int secondSunday = firstSunday + 7;
+      return((day > secondSunday || (day == secondSunday && mdt.hour >= 9)) ? 3 : 2);
+   }
+   // month == 11
+   return((day < firstSunday || (day == firstSunday && mdt.hour < 9)) ? 3 : 2);
+}
+
+int GuessEUBrokerOffset(datetime dt)
+{
+   // EU EET server (UTC+2 winter / UTC+3 summer):
+   // Last Sunday of March 03:00 EET (01:00 UTC) -> Last Sunday of October 04:00 EEST (01:00 UTC).
+   MqlDateTime mdt;
+   TimeToStruct(dt, mdt);
+   int month = mdt.mon;
+   int day   = mdt.day;
+   int dow   = mdt.day_of_week; // 0=Sunday
+   if(month != 3 && month != 10) return((month > 3 && month < 10) ? 3 : 2);
+   int lastSunday = 31 - ((dow + 31 - day) % 7);
+   if(month == 3)
+      return((day > lastSunday || (day == lastSunday && mdt.hour >= 3)) ? 3 : 2);
+   return((day < lastSunday || (day == lastSunday && mdt.hour < 4)) ? 3 : 2);
 }
 
 int GetBrokerGMTOffset()
@@ -190,11 +207,50 @@ int GetBrokerGMTOffset()
    return(offsetHours);
 }
 
+int GetHistoricalBrokerGMTOffset(datetime localTime)
+{
+   if(InpForceGMTOffset != -99) return(InpForceGMTOffset);
+   string server = AccountServer();
+   StringToLower(server);
+   if(StringFind(server, "alpari") >= 0) return(3);
+   if(StringFind(server, "exness") >= 0 || StringFind(server, "oanda") >= 0 || StringFind(server, "fxcm") >= 0) return(0);
+
+   // Live fresh-tick DST cross-check (Plan 1.4 / R1-MAJ-5):
+   // Only sample TimeCurrent()-TimeGMT() when a fresh server tick advances TimeCurrent().
+   static datetime s_lastServerTime = 0;
+   static int      s_detectedSchedule = 0; // 0=unknown, 1=US_NYClose, 2=EU_EET
+   if(!IsBacktestMode())
+   {
+      datetime tc = TimeCurrent();
+      datetime tg = TimeGMT();
+      if(tc > s_lastServerTime && tg > 0)
+      {
+         s_lastServerTime = tc;
+         int liveOff = (int)MathRound((double)(tc - tg) / 3600.0);
+         int usOff   = GuessUSNYCloseOffset(tc);
+         int euOff   = GuessEUBrokerOffset(tc);
+         if(usOff != euOff)
+         {
+            if(liveOff == usOff)      s_detectedSchedule = 1;
+            else if(liveOff == euOff) s_detectedSchedule = 2;
+         }
+      }
+   }
+
+   if(StringFind(server, "thinkmarket") >= 0 || StringFind(server, "icmarket") >= 0 ||
+      StringFind(server, "fxpro") >= 0 || StringFind(server, "xm") >= 0 ||
+      StringFind(server, "pepperstone") >= 0 || StringFind(server, "ftmo") >= 0 ||
+      StringFind(server, "vantage") >= 0)
+   {
+      if(s_detectedSchedule == 2) return(GuessEUBrokerOffset(localTime));
+      return(GuessUSNYCloseOffset(localTime));
+   }
+   return(GetBrokerGMTOffset());
+}
+
 int GetUTCHour(datetime localTime)
 {
-   int h=TimeHour(localTime)-GetBrokerGMTOffset();
-   if(h<0) h+=24; if(h>=24) h-=24;
-   return(h);
+   return(TimeHour(GetUTCDatetime(localTime)));
 }
 
 // [BUG-FIX 2] Full UTC datetime conversion — GetUTCHour() returns only the hour
@@ -208,7 +264,7 @@ datetime GetUTCDatetime(datetime localTime)
 {
    // DST-aware: use GuessEUBrokerOffset for the specific historical time,
    // not current offset. Fixes 1-hour error for signals stored in opposite DST season.
-   int offHours = GuessEUBrokerOffset(localTime);
+   int offHours = GetHistoricalBrokerGMTOffset(localTime);
    return(localTime - offHours * 3600);
 }
 
@@ -297,11 +353,12 @@ double GetNormalizedAngleThreshold(int barIndex, const double &greenBuffer[])
 {
    if(barIndex<20) return(InpAngleThreshold);
    double sum=0,sumSq=0; int count=0;
+   // [Plan 3.5 / 3.1] 2-bar delta SD matching numerator |Green[i] - Green[i-2]|
    for(int j=0;j<20;j++)
    {
       int idx=barIndex-j;
-      if(idx<1||greenBuffer[idx]==EMPTY_VALUE||greenBuffer[idx-1]==EMPTY_VALUE) continue;
-      double d=greenBuffer[idx]-greenBuffer[idx-1];
+      if(idx<2||greenBuffer[idx]==EMPTY_VALUE||greenBuffer[idx-2]==EMPTY_VALUE) continue;
+      double d=greenBuffer[idx]-greenBuffer[idx-2];
       sum+=d; sumSq+=d*d; count++;
    }
    if(count<10) return(InpAngleThreshold);
@@ -497,24 +554,32 @@ double CalculateRealMarketProbTP(double edge, double slDist, double tpDist, doub
 //|        SECTION 9: EDGE MEASUREMENT                                 |
 //+------------------------------------------------------------------+
 double MeasureEdgeFromHistory(int caseNum, bool isBuy, int maxForward,
-                              const double &orange[], const double &bbUp[], const double &bbLo[])
+                              const double &orange[], const double &bbUp[], const double &bbLo[], int asOfBar)
 {
    // [PROB-FIX-1] Cache full result per (caseNum, isBuy, signalCount, maxForward).
    // Phase 2 deep-scans thousands of historical bars outside InpMaxBars — those bars
    // don't change between new bars. Only recompute when g_signalCount increases
    // (new signal detected) or other key inputs change. ~99% cost reduction on M1.
-   static int    s_efhGen    = -1;
-   static int    s_efhN      = -1;
-   static int    s_efhCase   = -99;
-   static bool   s_efhBuy    = false;
-   static int    s_efhMaxFwd = -1;
-   static int    s_efhRegime = 99;
-   static double s_efhResult = 0.51;
-   if(s_efhGen != g_tfGeneration) { s_efhGen = g_tfGeneration; s_efhN = -1; }
-   int curRegime = DetectMarketRegime(Bars - 1, orange, bbUp, bbLo);
-   if(s_efhN == g_signalCount && s_efhCase == caseNum &&
+   static int      s_efhGen    = -1;
+   static int      s_efhN      = -1;
+   static datetime s_efhDec    = 0;
+   static int      s_efhCase   = -99;
+   static bool     s_efhBuy    = false;
+   static int      s_efhMaxFwd = -1;
+   static int      s_efhRegime = 99;
+   static double   s_efhResult = 0.51;
+   if(s_efhGen != g_tfGeneration) { s_efhGen = g_tfGeneration; s_efhN = -1; s_efhDec = 0; }
+   int decisionShift = Bars - 1 - asOfBar;
+   datetime decision = (decisionShift >= 0 && decisionShift < Bars) ? iTime(NULL, 0, decisionShift) : 0;
+   int curRegime = DetectMarketRegime(asOfBar, orange, bbUp, bbLo);
+   // [PERF-FIX] Same single-thread MT4 freeze guard as SLTP.mqh:
+   // Per-bar decision cache in backtest & live closed bar; shared per-recalc cache for
+   // older visual history bars on live chart so OnCalculate completes in <50ms.
+   datetime cacheDec = decision;
+   if(s_efhDec == cacheDec && s_efhN == g_signalCount && s_efhCase == caseNum &&
       s_efhBuy == isBuy && s_efhMaxFwd == maxForward && s_efhRegime == curRegime)
       return(s_efhResult);
+   s_efhDec    = cacheDec;
    s_efhN      = g_signalCount;
    s_efhCase   = caseNum;
    s_efhBuy    = isBuy;
@@ -542,9 +607,9 @@ double MeasureEdgeFromHistory(int caseNum, bool isBuy, int maxForward,
       if(s >= splitIdx) continue;              // IS only: skip OOS signals
       if(g_signals[s].isBuySignal!=isBuy) continue;
       if(caseNum>0 && g_signals[s].caseNumber!=caseNum) continue;
-      if(g_signals[s].barIndex+maxForward>=Bars) continue;
+      if(g_signals[s].barIndex < 0 || g_signals[s].barIndex+maxForward > asOfBar) continue;
       double entry=g_signals[s].entryPrice, atr=g_signals[s].atrValue;
-      double sl=g_signals[s].stopLoss;
+      double sl = isBuy ? entry-atr : entry+atr;
       if(atr==0) continue;
 
       int outcome;
@@ -562,7 +627,7 @@ double MeasureEdgeFromHistory(int caseNum, bool isBuy, int maxForward,
       else
       {
          outcome = 0;
-         for(int b=g_signals[s].barIndex+1; b<g_signals[s].barIndex+maxForward && b<Bars; b++)
+         for(int b=g_signals[s].barIndex+1; b<=g_signals[s].barIndex+maxForward && b<Bars; b++)
          {
             int bs=Bars-1-b; if(bs<0) break;
             double bH=iHigh(NULL,0,bs), bL=iLow(NULL,0,bs);
@@ -593,9 +658,9 @@ double MeasureEdgeFromHistory(int caseNum, bool isBuy, int maxForward,
    // brokers sample different time periods. NEW→OLD ensures both start from
    // the most recent deep-scan bars and collect the same recent data.
    int edgeMaxDays = (Period() <= TF_M5) ? 60 : (Period() <= TF_H1) ? 180 : 365;
-   datetime edgeCutoffTime = TimeCurrent() - edgeMaxDays * 86400;
-   int phase1Start=MathMax(0, Bars-InpMaxBars);
-   int deepEnd=Bars-maxForward-10;
+   datetime edgeCutoffTime = decision - edgeMaxDays * 86400;
+   int phase1Start=MathMax(0, asOfBar+1-InpMaxBars);
+   int deepEnd=asOfBar-maxForward+1;
    int deepUpperBound = MathMin(phase1Start, deepEnd);
    for(int i=deepUpperBound-1; i>=InpRSIPeriod+10; i--)
    {
@@ -628,9 +693,9 @@ double MeasureEdgeFromHistory(int caseNum, bool isBuy, int maxForward,
       if(!isBuy && rsi>=rsiPrev) continue;
       double entry=iClose(NULL,0,bs);
       // SL-aware: compute SL from ATR × ratio (same as CalculateSLTP_ATR default)
-      double sl = isBuy ? entry - atr*InpSLRatio : entry + atr*InpSLRatio;
+      double sl = isBuy ? entry - atr : entry + atr;
       int outcome=0;
-      for(int b=i+1; b<i+maxForward && b<deepEnd; b++)
+      for(int b=i+1; b<=i+maxForward && b<=asOfBar; b++)
       {
          int bsh=Bars-1-b; if(bsh<0) break;
          double bH=iHigh(NULL,0,bsh), bL=iLow(NULL,0,bsh);
@@ -781,22 +846,31 @@ TradeRecommendation GetTradeRecommendation(
    double winRate = probTP1 / 100.0;
    double lossRate = 1.0 - winRate;
 
-   // EV (pure math)
-   double ev = (winRate * rr) - (lossRate * 1.0);
+   // Broker-aware net execution cost in R-units (round-trip commission + slippage + spread excess)
+   double cExecR = 0.0;
+   if(slDist > 0)
+   {
+      double pt       = SymbolInfoDouble(Symbol(), SYMBOL_POINT);
+      double tickSize = SymbolInfoDouble(Symbol(), SYMBOL_TRADE_TICK_SIZE);
+      double tickVal  = SymbolInfoDouble(Symbol(), SYMBOL_TRADE_TICK_VALUE);
+      double commPrice = (tickVal > 0 && tickSize > 0) ? (7.0 / tickVal) * tickSize : 0.0;
+      double slipPrice = 2.0 * pt;
+      double spreadNow = (g_spreadRegime.currentSpread > 0)
+                         ? g_spreadRegime.currentSpread
+                         : ((double)SymbolInfoInteger(Symbol(), SYMBOL_SPREAD) * pt);
+      double spreadAvg = (g_spreadRegime.avgSpread > 0) ? g_spreadRegime.avgSpread : spreadNow;
+      double spreadExcess = MathMax(0.0, spreadNow - spreadAvg);
+      cExecR = MathMin(0.25, (commPrice + slipPrice + spreadExcess) / slDist);
+   }
+
+   // Net EV after execution friction
+   double ev = (winRate * rr) - (lossRate * 1.0) - cExecR;
 
    // Half-Kelly
    double kellyFraction = 0;
    if(rr > 0 && ev > 0)
       kellyFraction = (ev / rr) * 0.5;
    kellyFraction = MathMax(0, MathMin(kellyFraction, 0.03));
-
-   // Data confidence
-   double dataConfidence = 0;
-   if(probSamples > 0)
-   {
-      double se = MathSqrt(winRate * (1.0 - winRate) / (double)probSamples);
-      if(se > 0) dataConfidence = MathMin(1.0, 0.05 / se);
-   }
 
    // MTF alignment
    double mtfAlignmentRatio = 0;
@@ -816,42 +890,33 @@ TradeRecommendation GetTradeRecommendation(
    }
 
    // ============================================
-   // SCORE COMPONENTS
+   // SCORE COMPONENTS (v3 Converged Contract)
    // ============================================
+   int minReqSamples = GetMinSamplesForTimeframe();
 
-   // EV score (0-50): continuous mapping
-   double evNorm = MathMax(0.0, MathMin(1.0, (ev + 0.2) / 0.7));
-   int evScore = (int)MathRound(evNorm * 50.0);
+   // EV score (0..55): zero at EV<=0, hyperbolic saturation
+   double evScore = (ev <= 0.0) ? 0.0 : 55.0 * (ev / (ev + 0.06));
 
-   // Data confidence (0-25)
-   int dataScore = (int)(dataConfidence * 25);
+   // Data maturity score (0..25): scaled against TF-specific full sample threshold
+   double dataScore = (probSamples > 0 && minReqSamples > 0)
+                    ? 25.0 * MathMin(1.0, MathSqrt((double)probSamples / (double)minReqSamples))
+                    : 0.0;
 
-   // MTF alignment (0-5, reduced from 15).
-   // Anti-double-counting: MTF alignment already adjusts edge (+/-3%) in
-   // ProbabilityEngine.mqh Step 3 via edgeAdjustment → Gambler's Ruin → probTP1.
-   // probTP1 feeds evScore (0-50) so MTF is already priced in. Keeping the
-   // full ×15 weight counted it twice, inflating scores for MTF-aligned signals.
-   int mtfScore = (int)(mtfAlignmentRatio * 5);
+   // Signed zero-centered context modifiers (ZERO missing-data bonus)
+   int mtfScore = 0;
+   if(InpShowMTF && g_mtfCount > 0)
+      mtfScore = (int)MathMax(-5, MathMin(10, MathRound((mtfAlignmentRatio - 0.5) * 20.0)));
 
-   // Intermarket alignment (0-10) - V11
    int interScore = 0;
    if(g_intermarket.isAvailable)
    {
       double interAlign = g_intermarket.correlationScore;
-      // +1.0 aligned → +10, -1.0 against → 0, 0 neutral → +5
-      interScore = (int)((interAlign + 1.0) / 2.0 * 10.0);
+      interScore = (int)MathMax(-5, MathMin(5, MathRound(interAlign * 5.0)));
 
       if(interAlign > 0.3) reasons += "USD aligned|";
       else if(interAlign < -0.3) reasons += "USD against|";
    }
 
-   // Spread regime penalty - V11 (reduced from -15/-5 to -7/-2).
-   // Anti-double-counting: spread cost already reduces probTP1 via GetSpreadDrag()
-   // in ProbabilityEngine.mqh Step 4 (CalculateRealMarketProbTP). That reduction
-   // flows into evScore through the lower win probability. Applying the full
-   // -15/-5 here counted spread twice, disproportionately killing EV on wide-spread
-   // instruments. Residual -7/-2 accounts for liquidity risk not captured by
-   // static spread drag (sudden spike beyond measured ATR ratio).
    int spreadPenalty = 0;
    if(InpUseSpreadRegime)
    {
@@ -869,26 +934,38 @@ TradeRecommendation GetTradeRecommendation(
 
    // Walk-forward robustness - V11
    int wfScore = 0;
-   if(InpUseWalkForward && g_walkForward.oosSamples >= 3)
+   if(InpUseWalkForward && g_walkForward.oosSamples >= 15 && g_walkForward.isSamples >= 10)
    {
       bool wfNoData = (g_walkForward.isWinRate == 0 && g_walkForward.oosWinRate == 0);
       if(wfNoData)
       {
-         // Fresh install — no history yet, no penalty/bonus
+         // Fresh install — no history yet, neutral 0
       }
-      else if(g_walkForward.isRobust)
+      else if(g_walkForward.isRobust && g_walkForward.permPValue <= 0.05)
       {
          wfScore = 5;
          reasons += "WF robust|";
       }
       else
       {
-         wfScore = -10;
-         reasons += "WF overfit warning|";
+         if(!g_walkForward.isRobust) wfScore = -10;
+         if(wfScore < 0) reasons += "WF overfit warning|";
       }
    }
 
-   int totalScore = evScore + dataScore + mtfScore + interScore + wfScore + spreadPenalty;
+   double rawScore = evScore + dataScore + (double)mtfScore + (double)interScore + (double)wfScore + (double)spreadPenalty;
+
+   // Hard EV-noise ceiling: prevent near-zero EV (+0.02R) from crossing Gate 2 (Conf>=50)
+   if(ev <= 0.0)
+      rawScore = MathMin(rawScore, 20.0);
+   else if(ev < 0.05)
+      rawScore = MathMin(rawScore, 20.0 + (ev / 0.05) * 25.0);
+
+   // Monotonic maturity ceiling below hard minimum (n < 20)
+   if(probSamples < 20)
+      rawScore = MathMin(rawScore, 45.0);
+
+   int totalScore = (int)MathMax(0, MathMin(100, MathRound(rawScore)));
 
    // Reasons
    reasons += "EV:" + DoubleToString(ev, 2) + "R|";
@@ -897,38 +974,10 @@ TradeRecommendation GetTradeRecommendation(
    if(mtfAligned) reasons += "MTF aligned|";
    if(mtfAgainst) reasons += "MTF against|";
 
-   // Classification
-   rec.confidence = MathMax(0, MathMin(100, totalScore));
+   // Classification (monotonic maturity tiers; removes [20..N_full) dead zone)
+   rec.confidence = totalScore;
 
-   if(totalScore >= 75 && ev > 0.15)
-   {
-      rec.level = REC_STRONG_ENTRY;
-      rec.label = "STRONG ENTRY";
-      rec.labelColor = clrLime;
-      rec.suggestedRisk = MathMin(kellyFraction * 100, 2.0);
-   }
-   else if(totalScore >= 55 && ev > 0.05)
-   {
-      rec.level = REC_ENTRY;
-      rec.label = "ENTRY";
-      rec.labelColor = clrLime;
-      rec.suggestedRisk = MathMin(kellyFraction * 100, 1.5);
-   }
-   else if(totalScore >= 35 && ev > 0)
-   {
-      rec.level = REC_CAUTION_ENTRY;
-      rec.label = "CAUTION ENTRY";
-      rec.labelColor = clrYellow;
-      rec.suggestedRisk = MathMin(kellyFraction * 100, 1.0);
-   }
-   else if(ev > -0.05)
-   {
-      rec.level = REC_WAIT;
-      rec.label = "WAIT";
-      rec.labelColor = clrOrange;
-      rec.suggestedRisk = 0;
-   }
-   else
+   if(ev <= -0.05)
    {
       if(mtfAgainst)
       { rec.level = REC_COUNTER_TREND; rec.label = "AVOID (Counter Trend)"; }
@@ -937,22 +986,47 @@ TradeRecommendation GetTradeRecommendation(
       rec.labelColor = clrRed;
       rec.suggestedRisk = 0;
    }
-
-   // Hard gate: insufficient historical data → cap positive recommendations at WAIT.
-   // Theoretical probability (Gambler's Ruin) can give optimistic 60-70% with zero evidence.
-   // Only real historical simulation data validates the probability.
-   int minReqSamples = GetMinSamplesForTimeframe();
-   if(probSamples < minReqSamples)
+   else if(ev <= 0.0 || probSamples < 20)
    {
-      if(rec.level == REC_STRONG_ENTRY || rec.level == REC_ENTRY || rec.level == REC_CAUTION_ENTRY)
+      rec.level = REC_WAIT;
+      rec.label = (probSamples < 20)
+         ? ("WAIT (Low Data n=" + IntegerToString(probSamples) + ")")
+         : "WAIT";
+      rec.labelColor = clrOrange;
+      rec.suggestedRisk = 0;
+      if(probSamples < 20)
       {
-         rec.level = REC_WAIT;
-         rec.label = "WAIT (Low Data n=" + IntegerToString(probSamples) + ")";
-         rec.labelColor = clrOrange;
-         rec.suggestedRisk = 0;
-         reasons = "n=" + IntegerToString(probSamples) + "<" + IntegerToString(minReqSamples) + " min|Theoretical prob only|";
+         reasons = "n=" + IntegerToString(probSamples) + "<20 min|Theoretical prob only|";
          reasons += "EV:" + DoubleToString(ev, 2) + "R|";
       }
+   }
+   else if(totalScore >= 75 && ev >= 0.12 && probSamples >= minReqSamples)
+   {
+      rec.level = REC_STRONG_ENTRY;
+      rec.label = "STRONG ENTRY";
+      rec.labelColor = clrLime;
+      rec.suggestedRisk = MathMin(kellyFraction * 100, 2.0);
+   }
+   else if(totalScore >= 60 && ev >= 0.05 && probSamples >= minReqSamples)
+   {
+      rec.level = REC_ENTRY;
+      rec.label = "ENTRY";
+      rec.labelColor = clrLime;
+      rec.suggestedRisk = MathMin(kellyFraction * 100, 1.5);
+   }
+   else if(totalScore >= 50 && ev >= 0.05 && probSamples >= 20)
+   {
+      rec.level = REC_CAUTION_ENTRY;
+      rec.label = "CAUTION ENTRY";
+      rec.labelColor = clrYellow;
+      rec.suggestedRisk = MathMin(kellyFraction * 100, 1.0);
+   }
+   else
+   {
+      rec.level = REC_WAIT;
+      rec.label = "WAIT";
+      rec.labelColor = clrOrange;
+      rec.suggestedRisk = 0;
    }
 
    // Top 3 reasons

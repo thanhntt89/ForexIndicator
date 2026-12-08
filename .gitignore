@@ -17,3 +17,7 @@ Build/Debug/
 Thumbs.db
 Desktop.ini
 Include/RSI_Advanced/Normalize.mqh
+
+# Graphify & AI-Memory
+graphify-out/.graphify_*
+graphify-out/cache/

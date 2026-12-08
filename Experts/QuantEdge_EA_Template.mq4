@@ -21,7 +21,8 @@
 // FIRST line printed on chart load — repeatedly "the fix isn't showing up"
 // reports turned out to be testing against a not-yet-recompiled binary, with
 // no way to tell from the log alone. This settles it at a glance.
-#define EA_BUILD_TAG "2026-09-30.2-research"
+#include <QuantEdge/Core/GVScope.mqh>
+#define EA_BUILD_TAG "2026-12-08.4-brier-seq-sync"
 
 // [ORPHAN-CLEANUP] Indicator-owned object prefixes (mirrors Config.mqh —
 // the EA is a separate compiled program with no shared include, so these
@@ -143,6 +144,7 @@ input bool   InpUseSessionFilter = true;                // [G6] Enable session f
 input int    InpTesterGMTOffset  = 0;                   // [G6] [Backtest only] Server-time to GMT offset in hours
 input int    InpSessionStartHour = 7;                   // [G6] Session start hour (GMT)
 input int    InpSessionEndHour   = 20;                  // [G6] Session end hour (GMT)
+input bool   InpCloseOutsideSession = true;            // Close EA positions outside the configured GMT session
 
 input string inp_grp_g7          = "========== Gate 7: Daily/Weekly/Monthly Loss =========="; // ---
 input bool   InpUseDailyLossCap  = false;               // [G7] Enable daily loss cap
@@ -177,6 +179,15 @@ input double InpMinEV            = 0.0;                 // [G11] Min EV in R-mul
 input string inp_grp_g12         = "========== Gate 12: Fill R:R =========="; // ---
 input bool   InpUseGate12FillRR  = true;                // [G12] Enable remaining R:R check at the fill price
 input double InpMinFillRR        = 0.5;                 // [G12] Min (TP1-market)/(market-SL) required to fill
+
+input string inp_grp_g13 = "========== Gate 13: TP1 Probability ==========";
+input bool   InpUseGate13ProbTP1 = false; // [G13] Enable TP1 probability check
+input double InpMinProbTP1Pct = 55.0;    // [G13] Minimum TP1 probability (0-100%)
+
+input string inp_grp_g14         = "========== Gate 14: Signal Edge =========="; // ---
+input bool   InpUseGate14Edge    = true;  // [G14] Enable signal Edge% (survival) check
+input double InpMinEdgePct       = 50.0;  // [G14] Minimum signal Edge% (0-100%)
+
 
 //+------------------------------------------------------------------+
 //| INPUT GROUP: Signal Retry -- how long a detected signal keeps     |
@@ -228,6 +239,7 @@ input double InpNegDCATriggerPct  = 50.0;                // Trigger when price m
 input double InpNegDCAATRMult     = 2.5;                 // Neg DCA spacing = ATR × this multiplier
 input double InpNegDCAMaxDDPct    = 15.0;                // Hard drawdown cap (% of balance) — applies to ENTIRE basket whenever ANY DCA mode is active, close all if exceeded
 input double InpBasketMaxLossR    = 12.0;                // Basket cap in R of the original leg (entry-SL x lot), 0=off; with the % cap above, the tighter one wins
+input double InpBasketRiskPct = 1.0;                   // Maximum modeled loss at the shared stop, as % of equity
 input bool   InpNegDCABEClose     = true;               // Close negative DCA basket when price returns to avg entry (breakeven)
 input double InpNegDCABEOffsetPip = 5.0;                 // Breakeven offset in pips (0=exact breakeven, >0=require profit)
 input double InpDCAProfitLockR    = 1.0;                 // Min basket profit (in R, vs original entry→SL risk) required before entry-return close fires
@@ -240,6 +252,7 @@ input double InpDCABackstopBufferMult = 1.3;             // Backstop distance = 
 //| INPUT GROUP: Risk & Lot Sizing                                    |
 //+------------------------------------------------------------------+
 input string inp_grp_risk        = "========== Risk & Lot Sizing =========="; // ---
+input double InpEntrySizingRiskCapPct = 0;              // Cap sizing risk before recovery multiplier (0 = disabled)
 input double InpDefaultRiskPct   = 0.5;                 // Fallback risk % when indicator returns 0
 input double InpMaxLotSize       = 0.1;                 // Max lot size (hard cap)
 input double InpMinLotSize       = 0.03;                // Min lot size
@@ -359,10 +372,13 @@ double   g_sigRecLevel    = 0;
 double   g_sigConfidence  = 0;
 double   g_sigEV          = 0;
 double   g_sigRiskPct     = 0;
-double   g_sigProbTP1     = 0;
+double   g_sigProbTP1     = EMPTY_VALUE;
 bool     g_sigTP1Hit      = false;
 bool     g_sigSLHit       = false;
 datetime g_sigBarTime     = 0;   // Bar time of the signal itself (for RetryMaxBars expiry)
+double   g_sigGVSeq       = 0;   // Last QE_SigSeq_ observed from standalone chart indicator GV bridge
+double   g_sigGVPubTime   = 0;   // Last QE_SigPubTime_ observed from standalone chart indicator GV bridge
+double   g_sigBaseEV      = 0;   // Signal entry EV before live retry fill-RR adjustments
 
 //+------------------------------------------------------------------+
 //| [REARM-FIX] Bar time of the last signal we actually FILLED.       |
@@ -384,6 +400,7 @@ datetime g_lastTradedSigTime = 0;
 //+------------------------------------------------------------------+
 //| DCA state tracking                                                |
 //+------------------------------------------------------------------+
+int      g_basketClosePending = 0; // 1 = exit, 2 = exit and activate recovery
 bool     g_dcaActive          = false;   // Is DCA state tracking active
 int      g_dcaDirection       = 0;       // 1=BUY basket, -1=SELL basket
 double   g_dcaOriginalEntry   = 0;       // Original signal entry price (market-adjusted)
@@ -442,6 +459,23 @@ double ReadSignalBuffer(int bufferIndex)
    return ReadBufferAt(bufferIndex, shift);
 }
 
+// Prefer live chart indicator GV survival for the cached signal (updated each redraw),
+// falling back to EA's iCustom buffer in tester or headless mode.
+double ReadSignalSurvival()
+{
+   if(!IsTesting() && g_sigBarTime > 0)
+   {
+      string sym = QEGVScope();
+      if(GlobalVariableCheck("QE_SigTime_" + sym) &&
+         (datetime)GlobalVariableGet("QE_SigTime_" + sym) == g_sigBarTime &&
+         GlobalVariableCheck("QE_SigSurvival_" + sym))
+      {
+         return GlobalVariableGet("QE_SigSurvival_" + sym);
+      }
+   }
+   return ReadSignalBuffer(BUF_PROB_SURVIVAL);
+}
+
 //+------------------------------------------------------------------+
 //| [RESEARCH-LOG] Per-bar dataset for offline signal research        |
 //| (tools/signal_edge.py). The indicator's own CSV logger is off in  |
@@ -487,15 +521,18 @@ void ResearchLogOpen()
       return;
    }
    FileWriteString(g_researchFH, "BAR_TIME,OPEN,HIGH,LOW,CLOSE,TICK_TIME,BID,ASK,BUY_CASE,SELL_CASE"
-                   ",ENTRY,SL,TP1,TP2,TP3,REC_LEVEL,CONFIDENCE,EV,RISK_PCT,PROB_TP1,PROB_SL,PROB_N\n");
+                   ",ENTRY,SL,TP1,TP2,TP3,REC_LEVEL,CONFIDENCE,EV,RISK_PCT,PROB_TP1,PROB_SL,PROB_N,SIGNALS_READ\n");
    Print("[QuantEdge EA] Research log -> ", where, name);
 }
 
 // Call once per new bar: logs the bar that just closed (shift 1).
-void ResearchLogBar()
+void ResearchLogBar(bool readSignals)
 {
-   if(!InpResearchLog)
-      return;
+   if(!InpResearchLog) return;
+   static datetime lastResearchBar = 0;
+   datetime bar = iTime(Symbol(), Period(), 0);
+   if(bar <= 0 || bar == lastResearchBar || iTime(Symbol(), Period(), 1) <= 0) return;
+   lastResearchBar = bar;
    if(g_researchFH == INVALID_HANDLE)
    {
       if(g_researchTried)
@@ -516,8 +553,8 @@ void ResearchLogBar()
 
    // The scoring buffers are only read on a signal bar; every other bar
    // leaves those columns empty.
-   double bc = ReadBufferAt(BUF_BUY_SIGNAL, 1);
-   double sc = ReadBufferAt(BUF_SELL_SIGNAL, 1);
+   double bc = readSignals ? ReadBufferAt(BUF_BUY_SIGNAL, 1) : EMPTY_VALUE;
+   double sc = readSignals ? ReadBufferAt(BUF_SELL_SIGNAL, 1) : EMPTY_VALUE;
    bool hasBuy  = (bc != EMPTY_VALUE && bc > 0);
    bool hasSell = (sc != EMPTY_VALUE && sc > 0);
    row += "," + (hasBuy  ? IntegerToString((int)bc) : "0")
@@ -531,7 +568,7 @@ void ResearchLogBar()
       if(v != EMPTY_VALUE)
          row += DoubleToString(v, (k < 5) ? Digits : 4);
    }
-   FileWriteString(g_researchFH, row + "\n");
+   FileWriteString(g_researchFH, row + (readSignals ? ",1\n" : ",0\n"));
    if(!IsTesting())
       FileFlush(g_researchFH);
 }
@@ -543,7 +580,12 @@ bool ReadSignalFromGV(double &outBuyCase, double &outSellCase, int &outShift,
                       double &outEntry, double &outSL, double &outTP1, double &outTP2, double &outTP3,
                       double &outRecLevel, double &outConf, double &outEV, double &outRisk, double &outProbTP1)
 {
-   string sym = Symbol();
+   string sym = QEGVScope();
+   string lock = "QE_SigSeq_" + sym;
+   double seq = GlobalVariableGet(lock);
+   if(seq <= 0 || (long)seq % 2 != 0) return false;
+   if(GlobalVariableCheck("QE_SigValid_" + sym) && GlobalVariableGet("QE_SigValid_" + sym) < 0.5)
+      return false;
    if(!GlobalVariableCheck("QE_SigDir_" + sym))
       return false;
 
@@ -553,7 +595,7 @@ bool ReadSignalFromGV(double &outBuyCase, double &outSellCase, int &outShift,
    if(dir == 0 || caseDbl == 0 || sigTime == 0)
       return false;
 
-   int shift = iBarShift(Symbol(), Period(), (datetime)sigTime, false);
+   int shift = iBarShift(Symbol(), Period(), (datetime)sigTime, true);
    int scanLimit = (InpRetryMaxBars > 0) ? InpRetryMaxBars : 5;
    if(shift < 1 || shift > scanLimit)
       return false;
@@ -570,6 +612,7 @@ bool ReadSignalFromGV(double &outBuyCase, double &outSellCase, int &outShift,
    outRisk    = GlobalVariableCheck("QE_SigRisk_"    + sym) ? GlobalVariableGet("QE_SigRisk_"    + sym) : EMPTY_VALUE;
    outProbTP1 = GlobalVariableCheck("QE_SigProbTP1_" + sym) ? GlobalVariableGet("QE_SigProbTP1_" + sym) : EMPTY_VALUE;
 
+   if(GlobalVariableGet(lock) != seq) return false;
    if(dir > 0)
    {
       outBuyCase  = caseDbl;
@@ -591,23 +634,20 @@ double CalculateLotFromRisk(double riskPct, double slDistancePoints)
    if(riskPct <= 0 || slDistancePoints <= 0)
       return 0;
 
-   double balance   = AccountBalance();
-   double tickVal   = MarketInfo(Symbol(), MODE_TICKVALUE);
-   double lotStep   = MarketInfo(Symbol(), MODE_LOTSTEP);
-   double minLot    = MarketInfo(Symbol(), MODE_MINLOT);
-   double maxLot    = MarketInfo(Symbol(), MODE_MAXLOT);
-
-   if(tickVal <= 0 || lotStep <= 0)
+   double tickSize = SymbolInfoDouble(Symbol(), SYMBOL_TRADE_TICK_SIZE);
+   double tickVal = MarketInfo(Symbol(), MODE_TICKVALUE);
+   double lotStep = MarketInfo(Symbol(), MODE_LOTSTEP);
+   if(tickSize <= 0 || tickVal <= 0 || lotStep <= 0)
       return 0;
 
-   double riskAmount = balance * riskPct / 100.0;
-   double rawLot     = riskAmount / (slDistancePoints * tickVal);
-
-   rawLot = MathFloor(rawLot / lotStep) * lotStep;
-   rawLot = MathMax(rawLot, MathMax(minLot, InpMinLotSize));
-   rawLot = MathMin(rawLot, MathMin(maxLot, InpMaxLotSize));
-
-   return NormalizeDouble(rawLot, 2);
+   double riskAmount = AccountEquity() * riskPct / 100.0;
+   double rawLot = riskAmount / (slDistancePoints * Point / tickSize * tickVal);
+   double minLot = MathMax(MathMax(MarketInfo(Symbol(), MODE_MINLOT), InpMinLotSize), 0.01);
+   double maxLot = MathMin(MarketInfo(Symbol(), MODE_MAXLOT), InpMaxLotSize);
+   double lot = NormalizeDouble(MathCeil(MathMin(rawLot, maxLot) / lotStep - 1e-9) * lotStep, 8);
+   lot = MathMax(lot, minLot);
+   lot = MathMin(lot, maxLot);
+   return NormalizeDouble(lot, 8);
 }
 
 //+------------------------------------------------------------------+
@@ -839,7 +879,7 @@ double BasketLossCapMoney(string &source)
    {
       double slDist   = MathAbs(g_dcaOriginalEntry - g_dcaOriginalSL);
       double tickVal  = MarketInfo(Symbol(), MODE_TICKVALUE);
-      double tickSize = MarketInfo(Symbol(), MODE_TICKSIZE);
+      double tickSize = SymbolInfoDouble(Symbol(), SYMBOL_TRADE_TICK_SIZE);
       if(slDist > 0 && tickVal > 0 && tickSize > 0)
       {
          double oneR = (slDist / tickSize) * tickVal * g_dcaOriginalLot;
@@ -867,7 +907,7 @@ double OppositeCloseMinProfit()
    double totalLot = 0;
    CalculateBasketAvgEntry(totalLot);
    double tickVal  = MarketInfo(Symbol(), MODE_TICKVALUE);
-   double tickSize = MarketInfo(Symbol(), MODE_TICKSIZE);
+   double tickSize = SymbolInfoDouble(Symbol(), SYMBOL_TRADE_TICK_SIZE);
    if(totalLot <= 0 || tickVal <= 0 || tickSize <= 0)
       return 0;
    double spreadPrice = MarketInfo(Symbol(), MODE_SPREAD) * Point;
@@ -1067,7 +1107,7 @@ datetime QEEA_TimeGMT()
 //+------------------------------------------------------------------+
 bool IsWithinSession()
 {
-   if(!InpUseSessionFilter)
+   if(!InpUseSessionFilter && !InpCloseOutsideSession)
       return true;
    int hourGMT = TimeHour(QEEA_TimeGMT());
    if(InpSessionStartHour <= InpSessionEndHour)
@@ -1354,6 +1394,35 @@ void ClearRecoveryState()
 //+------------------------------------------------------------------+
 //| Positive DCA: add orders as price moves toward TP1               |
 //+------------------------------------------------------------------+
+bool CanIncreaseBasket(int direction, double price, double lot, double stop)
+{
+   double tickSize = SymbolInfoDouble(Symbol(), SYMBOL_TRADE_TICK_SIZE);
+   double tickValue = MarketInfo(Symbol(), MODE_TICKVALUE);
+   if(tickSize <= 0 || tickValue <= 0 || lot <= 0 || stop <= 0 || InpBasketRiskPct <= 0)
+      return false;
+
+   double closeQuote = direction > 0 ? Bid : Ask;
+   double stopDistance = direction * (closeQuote - stop);
+   if(stopDistance <= 0 || stopDistance < MarketInfo(Symbol(), MODE_STOPLEVEL) * Point)
+      return false;
+   int orderType = direction > 0 ? OP_BUY : OP_SELL;
+   if(AccountFreeMarginCheck(Symbol(), orderType, lot) <= 0)
+      return false;
+
+   double slip = g_slippagePts * Point;
+   double loss = (direction * (price - stop) + slip) / tickSize * tickValue * lot;
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+   {
+      if(!OrderSelect(i, SELECT_BY_POS, MODE_TRADES)) return false;
+      if(OrderSymbol() != Symbol() || !IsOurMagic(OrderMagicNumber())) continue;
+      if(OrderType() != orderType || OrderStopLoss() <= 0) return false;
+      double legRisk = direction * (OrderOpenPrice() - stop) + slip;
+      loss += MathMax(0, legRisk) / tickSize * tickValue * OrderLots();
+      loss += MathMax(0, -OrderCommission()) + MathMax(0, -OrderSwap());
+   }
+   return loss <= AccountEquity() * InpBasketRiskPct / 100.0;
+}
+
 void ManagePositiveDCA()
 {
    if(!InpUsePositiveDCA || !g_dcaActive)
@@ -1412,13 +1481,17 @@ void ManagePositiveDCA()
 
       string comment = StringFormat("QE DCA+%d", idx);
 
+      if(!InpEnableAutoTrading || !IsWithinSession()) return;
+      if(InpUseGate5Spread && InpMaxSpreadPoints > 0 &&
+         (Ask - Bid) / Point > ScaledPts(InpMaxSpreadPoints)) return;
+      if(!CanIncreaseBasket(g_dcaDirection, price, dcaLot, g_dcaOriginalSL)) return;
       double dcaTP = g_dcaOriginalTP1;
 
       int ticket = -1;
       if(g_dcaDirection > 0)
-         ticket = OrderSend(Symbol(), OP_BUY, dcaLot, Ask, g_slippagePts, 0, dcaTP, comment, dcaMagic, 0, clrLime);
+         ticket = OrderSend(Symbol(), OP_BUY, dcaLot, Ask, g_slippagePts, g_dcaOriginalSL, dcaTP, comment, dcaMagic, 0, clrLime);
       else
-         ticket = OrderSend(Symbol(), OP_SELL, dcaLot, Bid, g_slippagePts, 0, dcaTP, comment, dcaMagic, 0, clrRed);
+         ticket = OrderSend(Symbol(), OP_SELL, dcaLot, Bid, g_slippagePts, g_dcaOriginalSL, dcaTP, comment, dcaMagic, 0, clrRed);
 
       if(ticket >= 0)
       {
@@ -1440,45 +1513,46 @@ void ManagePositiveDCA()
 //| negative DCA, AND positive DCA (if running concurrently). Ends    |
 //| the DCA cycle completely so the next signal starts clean.         |
 //+------------------------------------------------------------------+
-void CloseNegDCABasket()
+void ProcessBasketClose()
 {
    for(int i = OrdersTotal() - 1; i >= 0; i--)
    {
       if(!OrderSelect(i, SELECT_BY_POS, MODE_TRADES)) continue;
-      if(OrderSymbol() != Symbol()) continue;
-      int mag = OrderMagicNumber();
-      if(!IsOurMagic(mag)) continue;
+      if(OrderSymbol() != Symbol() || !IsOurMagic(OrderMagicNumber())) continue;
+      int type = OrderType();
+      if(type != OP_BUY && type != OP_SELL) continue;
 
       int ticket = OrderTicket();
-      double closePrice = (OrderType() == OP_BUY) ? Bid : Ask;
-      if(OrderClose(ticket, OrderLots(), closePrice, g_slippagePts, clrYellow))
-         Print("[QuantEdge EA] Neg DCA basket close: ticket=", ticket, " magic=", mag);
-      else
-         Print("[QuantEdge EA] Neg DCA basket close FAILED: ticket=", ticket,
-               " error ", GetLastError());
+      RefreshRates();
+      double closePrice = (type == OP_BUY) ? Bid : Ask;
+      if(!OrderClose(ticket, OrderLots(), closePrice, g_slippagePts, clrYellow))
+         Print("[QuantEdge EA] Basket close FAILED: ticket=", ticket, " error ", GetLastError());
    }
+
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+   {
+      if(!OrderSelect(i, SELECT_BY_POS, MODE_TRADES)) return;
+      if(OrderSymbol() == Symbol() && IsOurMagic(OrderMagicNumber()) &&
+         (OrderType() == OP_BUY || OrderType() == OP_SELL))
+         return;
+   }
+
+   bool recover = (g_basketClosePending == 2);
    ClearDCAState();
+   if(recover) ActivateRecoveryMode();
+   g_basketClosePending = 0;
+   if(!IsTesting()) GlobalVariableDel(DCA_GVPrefix() + "Closing");
 }
 
-//+------------------------------------------------------------------+
-//| Emergency: close ALL positions belonging to our EA (drawdown cap)|
-//+------------------------------------------------------------------+
-void CloseEntireBasket()
+void RequestBasketClose(bool recover = false)
 {
-   for(int i = OrdersTotal() - 1; i >= 0; i--)
+   g_basketClosePending = recover ? 2 : 1;
+   if(!IsTesting())
    {
-      if(!OrderSelect(i, SELECT_BY_POS, MODE_TRADES)) continue;
-      if(OrderSymbol() != Symbol()) continue;
-      if(!IsOurMagic(OrderMagicNumber())) continue;
-
-      int ticket = OrderTicket();
-      double closePrice = (OrderType() == OP_BUY) ? Bid : Ask;
-      if(OrderClose(ticket, OrderLots(), closePrice, g_slippagePts, clrYellow))
-         Print("[QuantEdge EA] Basket emergency close: ticket=", ticket);
-      else
-         Print("[QuantEdge EA] Basket emergency close FAILED: ticket=", ticket,
-               " error ", GetLastError());
+      GlobalVariableSet(DCA_GVPrefix() + "Closing", (double)g_basketClosePending);
+      GlobalVariablesFlush();
    }
+   ProcessBasketClose();
 }
 
 //+------------------------------------------------------------------+
@@ -1501,9 +1575,7 @@ bool CheckDrawdownCap()
             " exceeds ", capSource, " (",
             DoubleToString(maxLoss, 2), "). Closing entire basket.");
       g_recoveryPreLossEq = AccountEquity();
-      CloseEntireBasket();
-      ClearDCAState();
-      ActivateRecoveryMode();
+      RequestBasketClose(true);
       return true;
    }
    return false;
@@ -1562,8 +1634,7 @@ bool CheckEntryReturnProfitClose()
             DoubleToString(g_dcaOriginalEntry, Digits), "), basket P/L=",
             DoubleToString(basketPnL, 2), " > target ", DoubleToString(minProfitTarget, 2),
             " (", DoubleToString(InpDCAProfitLockR, 2), "R). Closing entire basket.");
-      CloseEntireBasket();
-      ClearDCAState();
+      RequestBasketClose();
       return true;
    }
    return false;
@@ -1594,7 +1665,7 @@ void ManageNegativeDCA()
                   DoubleToString(avgEntry, Digits), " target=",
                   DoubleToString(beTarget, Digits), " basket P/L=",
                   DoubleToString(basketPnL, 2), ". Closing entire basket.");
-            CloseNegDCABasket();
+            RequestBasketClose();
             return;
          }
       }
@@ -1659,13 +1730,17 @@ void ManageNegativeDCA()
 
       string comment = StringFormat("QE DCA-%d", idx);
 
+      if(!InpEnableAutoTrading || !IsWithinSession()) return;
+      if(InpUseGate5Spread && InpMaxSpreadPoints > 0 &&
+         (Ask - Bid) / Point > ScaledPts(InpMaxSpreadPoints)) return;
+      if(!CanIncreaseBasket(g_dcaDirection, price, dcaLot, g_dcaOriginalSL)) return;
       double dcaTP = g_dcaOriginalTP1;
 
       int ticket = -1;
       if(g_dcaDirection > 0)
-         ticket = OrderSend(Symbol(), OP_BUY, dcaLot, Ask, g_slippagePts, 0, dcaTP, comment, dcaMagic, 0, clrLime);
+         ticket = OrderSend(Symbol(), OP_BUY, dcaLot, Ask, g_slippagePts, g_dcaOriginalSL, dcaTP, comment, dcaMagic, 0, clrLime);
       else
-         ticket = OrderSend(Symbol(), OP_SELL, dcaLot, Bid, g_slippagePts, 0, dcaTP, comment, dcaMagic, 0, clrRed);
+         ticket = OrderSend(Symbol(), OP_SELL, dcaLot, Bid, g_slippagePts, g_dcaOriginalSL, dcaTP, comment, dcaMagic, 0, clrRed);
 
       if(ticket >= 0)
       {
@@ -1723,10 +1798,7 @@ void ManageDCA()
       return;
 
    // --- TP1 reached: close the entire basket — original + all DCA legs ---
-   // (priority 3). g_dcaTP1HalfClosed doubles as a guard here: if
-   // CloseEntireBasket() only partially fills (broker reject on one leg),
-   // it stays false and this check retries next tick instead of ClearDCAState()
-   // masking a stuck position.
+   // (priority 3). A pending close retries on subsequent ticks.
    if(!g_dcaTP1HalfClosed && g_dcaOriginalTP1 > 0)
    {
       bool tp1Reached = (g_dcaDirection > 0) ? (Bid >= g_dcaOriginalTP1)
@@ -1737,8 +1809,7 @@ void ManageDCA()
          Print("[QuantEdge EA] EXIT: TP1 REACHED — TP1=",
                DoubleToString(g_dcaOriginalTP1, Digits), " basket P/L=",
                DoubleToString(basketPnL2, 2), ". Closing entire basket.");
-         CloseEntireBasket();
-         ClearDCAState();
+         RequestBasketClose();
          return;
       }
    }
@@ -2110,6 +2181,16 @@ void ClosePositionsByCriteria(int criteria, bool confirm = true)
 int OnInit()
 {
    Print("[QuantEdge EA] Build=", EA_BUILD_TAG);
+   if(InpUseGate13ProbTP1 && (!MathIsValidNumber(InpMinProbTP1Pct) || InpMinProbTP1Pct < 0 || InpMinProbTP1Pct > 100))
+   {
+      Print("[QuantEdge EA] G13 minimum TP1 probability must be in [0,100]%");
+      return INIT_PARAMETERS_INCORRECT;
+   }
+   if(InpUseGate14Edge && (!MathIsValidNumber(InpMinEdgePct) || InpMinEdgePct < 0 || InpMinEdgePct > 100))
+   {
+      Print("[QuantEdge EA] G14 minimum signal Edge% must be in [0,100]%");
+      return INIT_PARAMETERS_INCORRECT;
+   }
    InitPointScale();
    Print("[QuantEdge EA] Digits=", Digits, " Point=", DoubleToString(Point, Digits),
          " -> *Pts inputs scaled x", g_ptScale,
@@ -2118,16 +2199,16 @@ int OnInit()
    QEEA_CleanupOrphanedIndicatorObjects();
    QEEA_CleanupLegacyArrows();
 
+   // Pass Brier settings to indicator BEFORE first ReadBuffer() so first OnCalculate sees them
+   GlobalVariableSet("QE_BrierMinN_"  + QEGVScope(), (double)Ind_BrierMinSamples);
+   GlobalVariableSet("QE_BrierFloor_" + QEGVScope(), Ind_BrierFloorShrink);
+
    double testRead = ReadBuffer(BUF_REC_LEVEL);
    if(GetLastError() == ERR_INDICATOR_CANNOT_LOAD)
    {
       Print("[QuantEdge EA] ERROR: Cannot load indicator '", InpIndicatorName, "'. Check .ex4 exists.");
       return INIT_FAILED;
    }
-
-   // Pass Brier settings to indicator via GlobalVariable
-   GlobalVariableSet("QE_BrierMinN_"  + Symbol(), (double)Ind_BrierMinSamples);
-   GlobalVariableSet("QE_BrierFloor_" + Symbol(), Ind_BrierFloorShrink);
 
    Print("[QuantEdge EA] === SETTINGS DUMP ===");
    Print("[QuantEdge EA] AutoTrading=", InpEnableAutoTrading, " Magic=", InpMagicNumber);
@@ -2144,6 +2225,8 @@ int OnInit()
    Print("[QuantEdge EA] Gate11EV=", InpUseGate11EV, " MinEV=", InpMinEV,
          " Gate12FillRR=", InpUseGate12FillRR, " MinFillRR=", InpMinFillRR,
          " StructuralSLTP=", InpUseStructuralSLTP);
+   Print("[QuantEdge EA] Gate13ProbTP1=", InpUseGate13ProbTP1, " MinProbTP1=", InpMinProbTP1Pct,
+         " Gate14Edge=", InpUseGate14Edge, " MinEdgePct=", InpMinEdgePct);
    Print("[QuantEdge EA] SessionFilter=", InpUseSessionFilter,
          " (", InpSessionStartHour, "-", InpSessionEndHour, " GMT)",
          " TesterGMTOffset=", InpTesterGMTOffset,
@@ -2170,7 +2253,7 @@ int OnInit()
    // off (Config.mqh). With the GV absent the EA's GlobalVariableCheck fails
    // and g9_pass stays true, so enabling the gate here alone silently does
    // nothing while looking like active protection. Say so once at startup.
-   if(InpUseEconCalGate && !GlobalVariableCheck("QE_EconBlackout_" + Symbol()))
+   if(InpUseEconCalGate && !GlobalVariableCheck("QE_EconBlackout_" + QEGVScope()))
       Print("[QuantEdge EA] *** WARNING: Gate 9 enabled but GV 'QE_EconBlackout_",
             Symbol(), "' is missing — the gate will pass everything. ",
             "Enable InpUseEconCalendar on the indicator to make it effective. ***");
@@ -2196,6 +2279,9 @@ int OnInit()
 
    // Restore DCA state (survives EA reload / chart change / terminal restart)
    LoadDCAState();
+   g_basketClosePending = 0;
+   if(!IsTesting() && GlobalVariableCheck(DCA_GVPrefix() + "Closing"))
+      g_basketClosePending = (int)GlobalVariableGet(DCA_GVPrefix() + "Closing");
    if(g_dcaActive)
       Print("[QuantEdge EA] DCA state restored: dir=", (g_dcaDirection > 0 ? "BUY" : "SELL"),
             " entry=", DoubleToString(g_dcaOriginalEntry, Digits),
@@ -2252,10 +2338,13 @@ int OnInit()
          g_sigRecLevel   = recLevel;
          g_sigConfidence = confidence;
          g_sigEV         = (gvEV      != EMPTY_VALUE) ? gvEV      : 0;
+         g_sigBaseEV     = g_sigEV;
          g_sigRiskPct    = (gvRisk    != EMPTY_VALUE) ? gvRisk    : 0;
-         g_sigProbTP1    = (gvProbTP1 != EMPTY_VALUE) ? gvProbTP1 : 0;
+         g_sigProbTP1    = gvProbTP1;
          g_lastBarTime   = iTime(Symbol(), Period(), gvShift);
          g_sigBarTime    = iTime(Symbol(), Period(), gvShift);
+         g_sigGVSeq      = GlobalVariableGet("QE_SigSeq_" + QEGVScope());
+         g_sigGVPubTime  = GlobalVariableCheck("QE_SigPubTime_" + QEGVScope()) ? GlobalVariableGet("QE_SigPubTime_" + QEGVScope()) : 0;
 
 
          Print("[QuantEdge EA] Startup: found active signal via GV bridge at bar[", gvShift, "] — ",
@@ -2298,10 +2387,13 @@ int OnInit()
             g_sigRecLevel   = recLevel;
             g_sigConfidence = confidence;
             g_sigEV         = ReadBufferAt(BUF_REC_EV, i);
+            g_sigBaseEV     = g_sigEV;
             g_sigRiskPct    = ReadBufferAt(BUF_REC_RISK, i);
             g_sigProbTP1    = ReadBufferAt(BUF_PROB_TP1, i);
             g_lastBarTime   = iTime(Symbol(), Period(), i);
             g_sigBarTime    = iTime(Symbol(), Period(), i);
+            g_sigGVSeq      = 0;
+            g_sigGVPubTime  = 0;
 
 
             Print("[QuantEdge EA] Startup: found active signal via iCustom at bar[", i, "] — ",
@@ -2367,7 +2459,7 @@ bool IsSignalStillValid()
 
    if(InpUseGate3Staleness)
    {
-      double survival = ReadSignalBuffer(BUF_PROB_SURVIVAL);
+      double survival = ReadSignalSurvival();
       if(survival != EMPTY_VALUE && survival < InpMaxSurvivalFloor)
       {
          Print("[QuantEdge EA] Retry: signal invalidated — survival expired (",
@@ -2402,6 +2494,7 @@ bool TryExecuteSignal(bool isRetry)
    double probTP1    = g_sigProbTP1;
 
    // --- Opposite-signal basket close ---
+   if(g_basketClosePending != 0) return false;
    if(!isRetry && g_dcaActive && direction != g_dcaDirection)
    {
       double basketPnL = CalculateBasketPnL();
@@ -2412,8 +2505,8 @@ bool TryExecuteSignal(bool isRetry)
                ", basket=", (g_dcaDirection > 0 ? "BUY" : "SELL"), "), basket P/L=",
                DoubleToString(basketPnL, 2), " > min ", DoubleToString(minProfit, 2),
                ". CLOSING ENTIRE BASKET.");
-         CloseEntireBasket();
-         ClearDCAState();
+         RequestBasketClose();
+         return false;
       }
       else
       {
@@ -2470,8 +2563,14 @@ bool TryExecuteSignal(bool isRetry)
    if(InpUseGate1RecLevel && InpMinRecLevel != REC_ANY)
    {
       int effectiveMin = InpMinRecLevel;
+      bool isTester = (IsTesting() || IsOptimization());
       double smp = ReadSignalBuffer(BUF_PROB_SAMPLES);
-      bool coldStart = (smp == EMPTY_VALUE || smp < InpRecLevelMinSamples);
+      if(smp == EMPTY_VALUE)
+      {
+         string symSmp = "QE_SigSamples_" + QEGVScope();
+         if(GlobalVariableCheck(symSmp)) smp = GlobalVariableGet(symSmp);
+      }
+      bool coldStart = (isTester && (smp == EMPTY_VALUE || smp < InpRecLevelMinSamples));
       if(coldStart && effectiveMin < REC_WAIT)
       {
          effectiveMin = REC_WAIT;
@@ -2492,9 +2591,9 @@ bool TryExecuteSignal(bool isRetry)
    bool g2_pass = !InpUseGate2Confidence || ((int)MathRound(confidence) >= InpMinConfidence);
 
    // --- Gate 3: Staleness (re-read live survival for retry) ---
-   // [GATE3-FIX] Read at the signal's own bar — see ReadSignalBuffer().
+   // [GATE3-FIX] Read at the signal's own bar — see ReadSignalSurvival().
    bool g3_pass = true;
-   double survival = ReadSignalBuffer(BUF_PROB_SURVIVAL);
+   double survival = ReadSignalSurvival();
    if(InpUseGate3Staleness && survival != EMPTY_VALUE && survival < InpMaxSurvivalFloor)
       g3_pass = false;
 
@@ -2549,7 +2648,7 @@ bool TryExecuteSignal(bool isRetry)
    bool g8_pass = true;
    if(InpUseADXGate)
    {
-      string adxGateVar = "QE_ADXGatePassed_" + Symbol();
+      string adxGateVar = "QE_ADXGatePassed_" + QEGVScope();
       if(GlobalVariableCheck(adxGateVar))
          g8_pass = (GlobalVariableGet(adxGateVar) != 0.0);
    }
@@ -2558,7 +2657,7 @@ bool TryExecuteSignal(bool isRetry)
    bool g9_pass = true;
    if(InpUseEconCalGate)
    {
-      string econGateVar = "QE_EconBlackout_" + Symbol();
+      string econGateVar = "QE_EconBlackout_" + QEGVScope();
       if(GlobalVariableCheck(econGateVar))
          g9_pass = (GlobalVariableGet(econGateVar) == 0.0);
    }
@@ -2745,17 +2844,36 @@ bool TryExecuteSignal(bool isRetry)
       }
    }
 
+   bool probValid = MathIsValidNumber(probTP1) && probTP1 >= 0 && probTP1 <= 100;
+   bool g13_pass = !InpUseGate13ProbTP1 || (probValid && probTP1 >= InpMinProbTP1Pct);
+
+   // --- Gate 14: Signal Edge% (survivalRatio * 100%, chart Edge:X%) ---
+   double survivalG14 = survival;
+   if(survivalG14 == EMPTY_VALUE)
+   {
+      string symSurv = "QE_SigSurvival_" + QEGVScope();
+      if(GlobalVariableCheck(symSurv)) survivalG14 = GlobalVariableGet(symSurv);
+   }
+   bool edgeValid = (survivalG14 != EMPTY_VALUE && MathIsValidNumber(survivalG14) && survivalG14 >= 0.0 && survivalG14 <= 1.0);
+   double edgePct = edgeValid ? (survivalG14 * 100.0) : -1.0;
+   bool g14_pass = !InpUseGate14Edge || (edgeValid && edgePct >= InpMinEdgePct);
+   if(!g14_pass && !isRetry)
+      Print("[QuantEdge EA] Gate 14 FAIL: Edge=", (edgeValid ? DoubleToString(edgePct, 0) + "%" : "N/A"),
+            " < min ", DoubleToString(InpMinEdgePct, 0), "%");
+
    bool allPass = g1_pass && g2_pass && g3_pass && g4_pass && g5_pass && g6_pass
-                  && g7_pass && g8_pass && g9_pass && g10_pass && g11_pass && g12_pass;
+                  && g7_pass && g8_pass && g9_pass && g10_pass && g11_pass && g12_pass && g13_pass && g14_pass;
 
    string dirStr  = (direction > 0) ? "BUY" : "SELL";
 
    {
-      string gateStr = StringFormat("G1:%s G2:%s G3:%s G4:%s G5:%s G6:%s G7:%s G8:%s G9:%s G10:%s G11:%s G12:%s",
+      string gateStr = StringFormat("G1:%s G2:%s G3:%s G4:%s G5:%s G6:%s G7:%s G8:%s G9:%s G10:%s G11:%s G12:%s G13:%s G14:%s",
          g1_pass?"PASS":"FAIL", g2_pass?"PASS":"FAIL", g3_pass?"PASS":"FAIL",
          g4_pass?"PASS":"FAIL", g5_pass?"PASS":"FAIL", g6_pass?"PASS":"FAIL",
          g7_pass?"PASS":"FAIL", g8_pass?"PASS":"FAIL", g9_pass?"PASS":"FAIL",
-         g10_pass?"PASS":"FAIL", g11_pass?"PASS":"FAIL", g12_pass?"PASS":"FAIL");
+         g10_pass?"PASS":"FAIL", g11_pass?"PASS":"FAIL", g12_pass?"PASS":"FAIL",
+         !InpUseGate13ProbTP1?"OFF":(g13_pass?"PASS":"FAIL"),
+         !InpUseGate14Edge?"OFF":(g14_pass?"PASS":"FAIL"));
 
       // [GATE-LOG-FIX] A signal picked up via the tick-level retry path (e.g.
       // right after OnInit's startup rescan on EA reload/TF switch) is
@@ -2766,13 +2884,15 @@ bool TryExecuteSignal(bool isRetry)
       // (gate flips, or direction/case changes) so nothing is spammed every
       // tick, but a currently-blocked signal is still visible at least once
       // and again whenever its blocking reason changes.
-      string gateKey = StringFormat("%s|%d|%s|%s", dirStr, caseNum, gateStr, allPass ? "TRADE" : "SKIP");
+      string gateKey = StringFormat("%s|%d|%d|%d|%s|%s", dirStr, caseNum, recLevelInt, (int)MathRound(confidence), gateStr, allPass ? "TRADE" : "SKIP");
       static string s_lastGateKey = "";
       if(!isRetry || gateKey != s_lastGateKey)
       {
          Print("[QuantEdge EA] ", dirStr, " Case=", caseNum,
                " Rec=", RecLevelName(recLevelInt), " Conf=", (int)MathRound(confidence),
-               " EV=", DoubleToString(ev, 2), "R Prob=", DoubleToString(probTP1, 1), "%",
+               " EV=", DoubleToString(ev, 2), "R Prob=", (probValid ? DoubleToString(probTP1, 2) + "%" : "N/A"),
+               " Edge=", (edgeValid ? DoubleToString(edgePct, 0) + "%" : "N/A"),
+               (InpUseGate13ProbTP1 ? " MinProb=" + DoubleToString(InpMinProbTP1Pct, 2) + "%" : ""),
                " Risk=", DoubleToString(riskPct, 2), "% | ", gateStr,
                " => ", (allPass ? "TRADE" : "SKIP"), isRetry ? " (retry)" : "");
          s_lastGateKey = gateKey;
@@ -2786,6 +2906,9 @@ bool TryExecuteSignal(bool isRetry)
    double effectiveRisk = riskPct;
    if(effectiveRisk <= 0 && InpDefaultRiskPct > 0)
       effectiveRisk = InpDefaultRiskPct;
+
+   if(InpEntrySizingRiskCapPct > 0)
+      effectiveRisk = MathMin(effectiveRisk, InpEntrySizingRiskCapPct);
 
    // [SLTP-STRUCT-FIX] Size off the distance we are ACTUALLY exposed to —
    // fill price to the final stop — not the signal's original entry-to-SL
@@ -2834,7 +2957,9 @@ bool TryExecuteSignal(bool isRetry)
             " gates now PASS — placing order.");
 
    bool   dcaGateActive = (InpUsePositiveDCA || InpUseNegativeDCA);
-   double sendSL = dcaGateActive ? 0.0 : adjSL;
+   double sendSL = adjSL;
+   if(dcaGateActive && !CanIncreaseBasket(direction, marketPrice, lot, sendSL))
+      return false;
 
    // --- Place order(s) based on TP Mode ---
    string comment1 = StringFormat("QE C%d %s", caseNum, RecLevelName(recLevelInt));
@@ -2851,7 +2976,7 @@ bool TryExecuteSignal(bool isRetry)
    if(InpTPMode == TP_DYNAMIC)
    {
       // Dynamic: split TP1 leg + TP2 trailing leg
-      bool useSplit = adjTP2 > 0 && lot >= minLot * 2.0;
+      bool useSplit = !dcaGateActive && adjTP2 > 0 && lot >= minLot * 2.0;
 
       if(useSplit)
       {
@@ -3011,14 +3136,33 @@ void TrackRecoveryOutcome()
 //+------------------------------------------------------------------+
 void OnTick()
 {
+   if(g_basketClosePending != 0)
+   {
+      ResearchLogBar(false);
+      ProcessBasketClose();
+      return;
+   }
+   if(InpCloseOutsideSession && !IsWithinSession())
+   {
+      ResearchLogBar(false);
+      g_sigValid = false;
+      if(g_dcaActive || HasAnyOriginalPosition() || HasAnyDCAPosition())
+         RequestBasketClose();
+      return;
+   }
    if(InpTPMode == TP_DYNAMIC) ManageTrailing();
    ManageDCA();
+   if(g_basketClosePending != 0)
+   {
+      ResearchLogBar(false);
+      return;
+   }
    UpdateDailyLossTracking();
    TrackRecoveryOutcome();
    CheckRecoveryAutoOff();
 
    // Poll for close commands from indicator's Manual Trading panel
-   string closeGV = "QE_CloseCmd_" + Symbol();
+   string closeGV = "QE_CloseCmd_" + QEGVScope();
    if(GlobalVariableCheck(closeGV))
    {
       int cmd = (int)GlobalVariableGet(closeGV) - 1;
@@ -3034,10 +3178,10 @@ void OnTick()
    datetime currentBarTime = iTime(Symbol(), Period(), 0);
    bool isNewBar = (currentBarTime != g_lastBarTime);
 
+   if(InpResearchLog) ResearchLogBar(true);
    if(isNewBar)
    {
       g_lastBarTime = currentBarTime;
-      ResearchLogBar();
 
       int scanLimit = (InpRetryMaxBars > 0) ? InpRetryMaxBars : 5;
       int foundShift = -1;
@@ -3123,7 +3267,6 @@ void OnTick()
             confidence = (confidence != EMPTY_VALUE) ? confidence : 0;
             ev         = (ev         != EMPTY_VALUE) ? ev         : 0;
             riskPct    = (riskPct    != EMPTY_VALUE) ? riskPct    : 0;
-            probTP1    = (probTP1    != EMPTY_VALUE) ? probTP1    : 0;
             if(entry == EMPTY_VALUE)
                entry = (direction > 0) ? Ask : Bid;
             if(sl2 == EMPTY_VALUE) sl2 = 0;
@@ -3155,9 +3298,12 @@ void OnTick()
          g_sigRecLevel   = recLevel;
          g_sigConfidence = confidence;
          g_sigEV         = ev;
+         g_sigBaseEV     = ev;
          g_sigRiskPct    = riskPct;
          g_sigProbTP1    = probTP1;
          g_sigBarTime    = iTime(Symbol(), Period(), foundShift);
+         g_sigGVSeq      = fromGV ? GlobalVariableGet("QE_SigSeq_" + QEGVScope()) : 0;
+         g_sigGVPubTime  = (fromGV && GlobalVariableCheck("QE_SigPubTime_" + QEGVScope())) ? GlobalVariableGet("QE_SigPubTime_" + QEGVScope()) : 0;
 
          if(TryExecuteSignal(false))
             return;
@@ -3189,10 +3335,45 @@ void OnTick()
          }
       }
 
-      // Re-read buffers if they were initially empty/fallback.
-      // [GATE3-FIX] At the signal's own bar, not a hardcoded shift=1 — these
-      // buffers only ever carry data there.
-      if(g_sigRecLevel == (double)REC_WAIT && g_sigConfidence == 0 && g_sigEV == 0)
+      // Sync cached signal state whenever Chart Indicator publishes a newer GV sequence or timestamp
+      // for the same bar (e.g. after Brier GV update or indicator/chart reload).
+      if(!IsTesting() && g_sigBarTime > 0)
+      {
+         string symGV = QEGVScope();
+         double curSeq = GlobalVariableGet("QE_SigSeq_" + symGV);
+         double curPub = GlobalVariableCheck("QE_SigPubTime_" + symGV) ? GlobalVariableGet("QE_SigPubTime_" + symGV) : 0;
+         if(curSeq > 0 && ((long)curSeq % 2) == 0 && (curSeq != g_sigGVSeq || curPub != g_sigGVPubTime || g_sigGVSeq == 0))
+         {
+            double uBuy = EMPTY_VALUE, uSell = EMPTY_VALUE;
+            int    uShift = -1;
+            double uEn = EMPTY_VALUE, uSL = EMPTY_VALUE, uTP1 = EMPTY_VALUE, uTP2 = EMPTY_VALUE, uTP3 = EMPTY_VALUE;
+            double uRL = EMPTY_VALUE, uCF = EMPTY_VALUE, uEV = EMPTY_VALUE, uRK = EMPTY_VALUE, uPT1 = EMPTY_VALUE;
+            if(ReadSignalFromGV(uBuy, uSell, uShift, uEn, uSL, uTP1, uTP2, uTP3, uRL, uCF, uEV, uRK, uPT1) &&
+               uShift > 0 && iTime(Symbol(), Period(), uShift) == g_sigBarTime)
+            {
+               double oldCF = g_sigConfidence, oldPT1 = g_sigProbTP1, oldRL = g_sigRecLevel;
+               g_sigGVSeq     = curSeq;
+               g_sigGVPubTime = curPub;
+               if(uRL  != EMPTY_VALUE) g_sigRecLevel   = uRL;
+               if(uCF  != EMPTY_VALUE) g_sigConfidence = uCF;
+               if(uEV  != EMPTY_VALUE) { g_sigEV = uEV; g_sigBaseEV = uEV; }
+               if(uRK  != EMPTY_VALUE) g_sigRiskPct    = uRK;
+               if(uPT1 != EMPTY_VALUE) g_sigProbTP1    = uPT1;
+               if(MathAbs(g_sigConfidence - oldCF) >= 0.5 ||
+                  MathAbs(g_sigProbTP1 - oldPT1) >= 0.05 ||
+                  (int)MathRound(g_sigRecLevel) != (int)MathRound(oldRL))
+               {
+                  Print("[QuantEdge EA] GV resynced from chart: Rec=", RecLevelName((int)MathRound(g_sigRecLevel)),
+                        " Conf=", (int)MathRound(g_sigConfidence),
+                        " EV=", DoubleToString(g_sigEV, 2), "R",
+                        " Prob=", DoubleToString(g_sigProbTP1, 2), "%");
+               }
+            }
+         }
+      }
+
+      // Re-read iCustom buffers only when NOT consuming Chart Indicator's GV snapshot
+      if(g_sigGVSeq == 0 && (g_sigRecLevel >= (double)REC_WAIT || g_sigConfidence == 0))
       {
          double rl = ReadSignalBuffer(BUF_REC_LEVEL);
          double cf = ReadSignalBuffer(BUF_REC_CONFIDENCE);
@@ -3203,11 +3384,55 @@ void OnTick()
             double ev2 = ReadSignalBuffer(BUF_REC_EV);
             double rk2 = ReadSignalBuffer(BUF_REC_RISK);
             double pt2 = ReadSignalBuffer(BUF_PROB_TP1);
-            if(ev2 != EMPTY_VALUE) g_sigEV      = ev2;
+            if(ev2 != EMPTY_VALUE) { g_sigEV = ev2; g_sigBaseEV = ev2; }
             if(rk2 != EMPTY_VALUE) g_sigRiskPct  = rk2;
             if(pt2 != EMPTY_VALUE) g_sigProbTP1  = pt2;
          }
       }
+      {
+         double ptBase = g_sigProbTP1;
+         double ptDec  = EMPTY_VALUE;
+         if(g_sigGVSeq == 0 || IsTesting())
+         {
+            ptBase = ReadSignalBuffer(BUF_PROB_TP1);
+            ptDec  = ReadSignalBuffer(BUF_PROB_DECAYED_TP1);
+         }
+         else
+         {
+            string symDec = QEGVScope();
+            if(GlobalVariableCheck("QE_SigProbTP1_" + symDec))
+               ptBase = GlobalVariableGet("QE_SigProbTP1_" + symDec);
+            if(GlobalVariableCheck("QE_SigTime_" + symDec) &&
+               (datetime)GlobalVariableGet("QE_SigTime_" + symDec) == g_sigBarTime &&
+               GlobalVariableCheck("QE_SigDecayedTP1_" + symDec))
+               ptDec = GlobalVariableGet("QE_SigDecayedTP1_" + symDec);
+         }
+         if(ptBase != EMPTY_VALUE && ptBase > 0)
+         {
+            double pRetry = (ptDec != EMPTY_VALUE && ptDec > 0) ? MathMin(ptBase, ptDec) : ptBase;
+            g_sigProbTP1 = pRetry;
+            double baseEV = (g_sigBaseEV != EMPTY_VALUE) ? g_sigBaseEV : g_sigEV;
+            g_sigEV = baseEV;
+            double mktRetry = (g_sigDirection > 0) ? Ask : Bid;
+            if(g_sigSL > 0 && g_sigTP1 > 0 &&
+               ((g_sigDirection > 0 && mktRetry > g_sigSL && mktRetry < g_sigTP1) ||
+                (g_sigDirection < 0 && mktRetry < g_sigSL && mktRetry > g_sigTP1)))
+            {
+               double slDistNow = MathAbs(mktRetry - g_sigSL);
+               double tpDistNow = MathAbs(g_sigTP1 - mktRetry);
+               if(slDistNow > 0)
+               {
+                  double rrFillNow = tpDistNow / slDistNow;
+                  double w = pRetry / 100.0;
+                  double evFillNow = w * rrFillNow - (1.0 - w);
+                  g_sigEV = MathMin(baseEV, evFillNow);
+               }
+            }
+         }
+      }
+      if(InpUseGate13ProbTP1 && (!MathIsValidNumber(g_sigProbTP1) || g_sigProbTP1 < 0 || g_sigProbTP1 > 100))
+         g_sigProbTP1 = ReadSignalBuffer(BUF_PROB_TP1);
+
       // Re-read entry/sl/tp if they were fallback values
       if(g_sigSL == 0 || g_sigTP1 == 0)
       {
@@ -3243,8 +3468,11 @@ void OnDeinit(const int reason)
    // set of markers that nothing maintains. Unconditional: these are stale
    // whatever the deinit reason.
    QEEA_CleanupLegacyArrows();
-   GlobalVariableDel("QE_BrierMinN_"  + Symbol());
-   GlobalVariableDel("QE_BrierFloor_" + Symbol());
+   if(reason == REASON_REMOVE || reason == REASON_CHARTCLOSE)
+   {
+      GlobalVariableDel("QE_BrierMinN_"  + QEGVScope());
+      GlobalVariableDel("QE_BrierFloor_" + QEGVScope());
+   }
    if(g_researchFH != INVALID_HANDLE)
    {
       FileClose(g_researchFH);

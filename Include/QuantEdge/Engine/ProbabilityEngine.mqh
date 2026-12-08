@@ -1,4 +1,4 @@
-﻿//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //|                                        ProbabilityEngine.mqh       |
 //|                         QuantEdge - Probability Calculation      |
 //+------------------------------------------------------------------+
@@ -291,7 +291,7 @@ int SimulateSignalOutcome(int signalBar, bool isBuy, double entryPrice,
          avgSpread = simATR * 0.05;
    }
 
-   for(int j = signalBar + 1; j < MathMin(signalBar + maxBarsForward, Bars); j++)
+   for(int j = signalBar + 1; j <= MathMin(signalBar + maxBarsForward, Bars - 2); j++)
    {
       int barShift = Bars - 1 - j;
       if(barShift < 0) break;
@@ -300,7 +300,7 @@ int SimulateSignalOutcome(int signalBar, bool isBuy, double entryPrice,
       double bH = iHigh(NULL, 0, barShift);
       double bL = iLow(NULL, 0, barShift);
       if(bH == 0 || bL == 0) continue;
-      barsToResult++;
+      if(!tp1Hit) barsToResult++;
 
       if(isBuy)
       {
@@ -308,23 +308,6 @@ int SimulateSignalOutcome(int signalBar, bool isBuy, double entryPrice,
          // TP hit when BID (bH) reaches target — NO spread adjustment needed.
          // SL hit when BID (bL) drops to SL — NO spread adjustment needed.
          bool slHit  = (bL <= slPrice);
-         bool tp1Now = (bH >= tp1Price);
-
-         if(slHit && tp1Now)
-         {
-            double distToSL = MathAbs(bO - slPrice);
-            double distToTP = MathAbs(bO - tp1Price);
-            if(distToSL <= distToTP * 1.2)
-            {
-               if(tp1Hit) return(tp2Hit ? (tp3Hit ? 3 : 2) : 1);
-               return(-1);
-            }
-            tp1Hit = true;
-            if(bH >= tp2Price) tp2Hit = true;
-            if(bH >= tp3Price) tp3Hit = true;
-            if(tp3Hit) return(3); if(tp2Hit) return(2); return(1);
-         }
-
          if(slHit)
          {
             if(tp3Hit) return(3); if(tp2Hit) return(2); if(tp1Hit) return(1);
@@ -338,41 +321,20 @@ int SimulateSignalOutcome(int signalBar, bool isBuy, double entryPrice,
       }
       else
       {
-         // SELL: entered at BID, exit at BID.
-         // SL hit when ASK (= BID + spread) reaches slPrice — use effHigh.
-         // TP hit when BID drops to tp1Price — use bL (raw BID), NOT bL+spread.
-         // [FIX] Previously effLow (=bL+spread) was used for TP, requiring price
-         // to travel one extra spread below target. This created a systematic
-         // downward bias: SELL win rate understated vs BUY by ~1 spread/ATR.
+         // SELL exits at Ask. Chart OHLC are Bid prices.
          double effHigh = bH + avgSpread;
+         double effLow  = bL + avgSpread;
 
          bool slHit  = (effHigh >= slPrice);
-         bool tp1Now = (bL <= tp1Price);   // [FIX] was: effLow <= tp1Price
-
-         if(slHit && tp1Now)
-         {
-            double distToSL = MathAbs(bO + avgSpread - slPrice);
-            double distToTP = MathAbs(bO - tp1Price);   // [FIX] was: bO+spread, use BID open
-            if(distToSL <= distToTP * 1.2)
-            {
-               if(tp1Hit) return(tp2Hit ? (tp3Hit ? 3 : 2) : 1);
-               return(-1);
-            }
-            tp1Hit = true;
-            if(bL <= tp2Price) tp2Hit = true;   // [FIX] was: effLow
-            if(bL <= tp3Price) tp3Hit = true;   // [FIX] was: effLow
-            if(tp3Hit) return(3); if(tp2Hit) return(2); return(1);
-         }
-
          if(slHit)
          {
             if(tp3Hit) return(3); if(tp2Hit) return(2); if(tp1Hit) return(1);
             return(-1);
          }
 
-         if(!tp1Hit && bL <= tp1Price) tp1Hit = true;             // [FIX] was: effLow
-         if(tp1Hit && !tp2Hit && bL <= tp2Price) tp2Hit = true;   // [FIX] was: effLow
-         if(tp2Hit && !tp3Hit && bL <= tp3Price) tp3Hit = true;   // [FIX] was: effLow
+         if(!tp1Hit && effLow <= tp1Price) tp1Hit = true;
+         if(tp1Hit && !tp2Hit && effLow <= tp2Price) tp2Hit = true;
+         if(tp2Hit && !tp3Hit && effLow <= tp3Price) tp3Hit = true;
          if(tp3Hit) return(3);
       }
    }
@@ -413,38 +375,21 @@ int SimulateSignalOutcomeH1(datetime sigTime, bool isBuy, double entryPrice,
    int maxH1Bars = maxBarsForward * barsPerParent;
    int h1Count = 0;
 
-   for(int j = h1Entry; j >= 0 && h1Count < maxH1Bars; j--)
+   for(int j = h1Entry; j >= 1 && h1Count < maxH1Bars; j--)
    {
       double bH = iHigh(NULL, TF_H1, j);
       double bL = iLow(NULL, TF_H1, j);
       double bO = iOpen(NULL, TF_H1, j);
       if(bH == 0 || bL == 0) continue;
       h1Count++;
+      if(!tp1Hit) barsToResult = (h1Count + barsPerParent - 1) / barsPerParent;
 
       if(isBuy)
       {
          bool slHit  = (bL <= slPrice);
-         bool tp1Now = (bH >= tp1Price);
-
-         if(slHit && tp1Now)
-         {
-            double distToSL = MathAbs(bO - slPrice);
-            double distToTP = MathAbs(bO - tp1Price);
-            if(distToSL <= distToTP * 1.2)
-            {
-               if(tp1Hit) { barsToResult = (h1Count + barsPerParent - 1) / barsPerParent; return(tp2Hit ? (tp3Hit ? 3 : 2) : 1); }
-               barsToResult = (h1Count + barsPerParent - 1) / barsPerParent; return(-1);
-            }
-            tp1Hit = true;
-            if(bH >= tp2Price) tp2Hit = true;
-            if(bH >= tp3Price) tp3Hit = true;
-            barsToResult = (h1Count + barsPerParent - 1) / barsPerParent;
-            if(tp3Hit) return(3); if(tp2Hit) return(2); return(1);
-         }
-
          if(slHit)
          {
-            barsToResult = (h1Count + barsPerParent - 1) / barsPerParent;
+            if(!tp1Hit) barsToResult = (h1Count + barsPerParent - 1) / barsPerParent;
             if(tp3Hit) return(3); if(tp2Hit) return(2); if(tp1Hit) return(1);
             return(-1);
          }
@@ -452,45 +397,28 @@ int SimulateSignalOutcomeH1(datetime sigTime, bool isBuy, double entryPrice,
          if(!tp1Hit && bH >= tp1Price) tp1Hit = true;
          if(tp1Hit && !tp2Hit && bH >= tp2Price) tp2Hit = true;
          if(tp2Hit && !tp3Hit && bH >= tp3Price) tp3Hit = true;
-         if(tp3Hit) { barsToResult = (h1Count + barsPerParent - 1) / barsPerParent; return(3); }
+         if(tp3Hit) { if(!tp1Hit) barsToResult = (h1Count + barsPerParent - 1) / barsPerParent; return(3); }
       }
       else
       {
          double effHigh = bH + avgSpread;
+         double effLow  = bL + avgSpread;
          bool slHit  = (effHigh >= slPrice);
-         bool tp1Now = (bL <= tp1Price);
-
-         if(slHit && tp1Now)
-         {
-            double distToSL = MathAbs(bO + avgSpread - slPrice);
-            double distToTP = MathAbs(bO - tp1Price);
-            if(distToSL <= distToTP * 1.2)
-            {
-               if(tp1Hit) { barsToResult = (h1Count + barsPerParent - 1) / barsPerParent; return(tp2Hit ? (tp3Hit ? 3 : 2) : 1); }
-               barsToResult = (h1Count + barsPerParent - 1) / barsPerParent; return(-1);
-            }
-            tp1Hit = true;
-            if(bL <= tp2Price) tp2Hit = true;
-            if(bL <= tp3Price) tp3Hit = true;
-            barsToResult = (h1Count + barsPerParent - 1) / barsPerParent;
-            if(tp3Hit) return(3); if(tp2Hit) return(2); return(1);
-         }
-
          if(slHit)
          {
-            barsToResult = (h1Count + barsPerParent - 1) / barsPerParent;
+            if(!tp1Hit) barsToResult = (h1Count + barsPerParent - 1) / barsPerParent;
             if(tp3Hit) return(3); if(tp2Hit) return(2); if(tp1Hit) return(1);
             return(-1);
          }
 
-         if(!tp1Hit && bL <= tp1Price) tp1Hit = true;
-         if(tp1Hit && !tp2Hit && bL <= tp2Price) tp2Hit = true;
-         if(tp2Hit && !tp3Hit && bL <= tp3Price) tp3Hit = true;
-         if(tp3Hit) { barsToResult = (h1Count + barsPerParent - 1) / barsPerParent; return(3); }
+         if(!tp1Hit && effLow <= tp1Price) tp1Hit = true;
+         if(tp1Hit && !tp2Hit && effLow <= tp2Price) tp2Hit = true;
+         if(tp2Hit && !tp3Hit && effLow <= tp3Price) tp3Hit = true;
+         if(tp3Hit) { if(!tp1Hit) barsToResult = (h1Count + barsPerParent - 1) / barsPerParent; return(3); }
       }
    }
 
-   barsToResult = (h1Count + barsPerParent - 1) / barsPerParent;
+   if(!tp1Hit) barsToResult = (h1Count + barsPerParent - 1) / barsPerParent;
    if(tp3Hit) return(3); if(tp2Hit) return(2); if(tp1Hit) return(1);
    return(0);
 }
@@ -525,7 +453,7 @@ void ScanHistoricalATRBased(const SignalData &curSig,
    }
 
    int probLookback = MathMin(GetEffectiveProbMaxBars(), Bars - maxFwd - 10);
-   int startScan = MathMax(Bars - probLookback, InpRSIPeriod + InpBBPeriod + 10);
+   int startScan = MathMax(curSig.barIndex + 1 - probLookback, InpRSIPeriod + InpBBPeriod + 10);
    int maxSamples = GetMaxLookbackForTimeframe();
 
    // [CROSS-BROKER-FIX v2] Time-based hard stop + NEW→OLD scan direction.
@@ -535,10 +463,10 @@ void ScanHistoricalATRBased(const SignalData &curSig,
    // NEW→OLD: both brokers start from the same recent boundary and collect
    // the same recent qualifying bars → consistent samples.
    int t3MaxDays = (Period() <= TF_M5) ? 60 : (Period() <= TF_H1) ? 180 : 365;
-   datetime t3CutoffTime = TimeCurrent() - t3MaxDays * 86400;
+   datetime t3CutoffTime = curSig.signalTime - t3MaxDays * 86400;
 
    // Dedup guard: stop BEFORE the range already covered by g_signals[] (Tier 1/2).
-   int tier3End = MathMin(Bars - maxFwd - 10, MathMax(0, Bars - InpMaxBars));
+   int tier3End = MathMin(curSig.barIndex - maxFwd + 1, MathMax(0, curSig.barIndex+1 - InpMaxBars));
 
    for(int i = tier3End - 1; i >= startScan; i--)
    {
@@ -578,8 +506,15 @@ void ScanHistoricalATRBased(const SignalData &curSig,
       {
          double rsiPrev2 = iRSI(NULL, 0, InpRSIPeriod, InpPrice, bs + 2);
          double histAngle = 0.0;
-         if(rsiPrev2 > 0 && atr > 0)
-            histAngle = MathAbs(rsi - rsiPrev2) / MathMax(atr * 0.5, 0.01);
+         if(bs+22 >= Bars) continue;
+         double sum = 0, sumSq = 0;
+         for(int k=1;k<=20;k++)
+         {
+            double delta = iRSI(NULL,0,InpRSIPeriod,InpPrice,bs+k)-iRSI(NULL,0,InpRSIPeriod,InpPrice,bs+k+2);
+            sum += delta; sumSq += delta*delta;
+         }
+         double sd = MathSqrt(MathMax(0.0,(sumSq-sum*sum/20)/19));
+         histAngle = MathAbs(rsi-rsiPrev2)/MathMax(2.0,1.5*sd);
 
          bool curStrong  = (curSig.angleStrength >= 1.5);
          bool histStrong = (histAngle >= 1.5);
@@ -599,6 +534,7 @@ void ScanHistoricalATRBased(const SignalData &curSig,
       int btr = 0;
       int out = SimulateSignalOutcome(i, curSig.isBuySignal, ep, s1, t1, t2, t3, maxFwd, btr, curSig.spreadAtSignal);
 
+      i -= MathMax(0, maxFwd-1); // disjoint forward outcome windows
       if(out == 0) { timeout++; continue; }
       total++;
       if(out >= 1) { tp1++; bTP1 += btr; }
@@ -685,22 +621,15 @@ void UpdateVolRegime()
 //+------------------------------------------------------------------+
 //| Vol-regime edge adjustment for Step 3                              |
 //+------------------------------------------------------------------+
-double GetVolRegimeEdgeAdjustment()
+void UpdateMarketState(int barIndex, const double &orange[], const double &bbUp[], const double &bbLo[])
 {
-   return(0.0);
-}
-
-void UpdateMarketState(const double &orange[], const double &bbUp[], const double &bbLo[])
-{
-   static datetime s_msLastBar = 0;
-   datetime curBar = iTime(NULL, 0, 0);
-   if(curBar == s_msLastBar) return;
-   s_msLastBar = curBar;
-
-   double atr = g_volRegime.atrRatio;
-   int trend = DetectMarketRegime(0, orange, bbUp, bbLo);
-   double bbPct = GetBBWidthPercentile(0, 50, bbUp, bbLo);
-   bool spreadBad = (g_spreadRegime.isSpike || g_spreadRegime.isExtreme);
+   if(barIndex < 0) return;
+   int shift = Bars-1-barIndex;
+   double slow = iATR(NULL,0,50,shift);
+   double atr = slow > 0 ? iATR(NULL,0,14,shift)/slow : 1.0;
+   int trend = DetectMarketRegime(barIndex, orange, bbUp, bbLo);
+   double bbPct = GetBBWidthPercentile(barIndex, 50, bbUp, bbLo);
+   bool spreadBad = shift == 1 && (g_spreadRegime.isSpike || g_spreadRegime.isExtreme);
 
    if(atr > 1.5 || spreadBad)
    {
@@ -821,6 +750,9 @@ void ApplyTimeDecay(int elapsedBars)
    if(denominator <= 0) return;
 
    double adjTP1 = (numerator / denominator) * 100.0;
+   // Monotonic non-increasing constraint: elapsed time alone without price
+   // progress must never inflate TP1 probability above pre-decay level.
+   adjTP1 = MathMin(adjTP1, g_currentProb.probTP1);
    double adjSL  = 100.0 - adjTP1;
 
    // Survival ratio: overall edge remaining (geometric mean of both survivals)
@@ -891,7 +823,8 @@ void ScanStoredSignalsBoth(const SignalData &curSig, int maxFwd,
             oIdx++;
          if(oIdx < g_outcomeCount &&
             g_outcomes[oIdx].signalTime == g_signals[s].signalTime &&
-            g_outcomes[oIdx].outcome != 0)
+            g_outcomes[oIdx].outcomeTime > 0 && g_outcomes[oIdx].outcomeTime <= curSig.signalTime &&
+            (g_outcomes[oIdx].outcome == 1 || g_outcomes[oIdx].outcome == -1))
             outcomeOverride[s] = g_outcomes[oIdx].outcome;
       }
    }
@@ -907,14 +840,25 @@ void ScanStoredSignalsBoth(const SignalData &curSig, int maxFwd,
 
    for(int s = 0; s < g_signalCount; s++)
    {
-      if(g_signals[s].signalTime == curSig.signalTime) continue;
+      if(g_signals[s].signalTime >= curSig.signalTime) continue;
       if(g_signals[s].isBuySignal != curSig.isBuySignal) continue;
 
       // [FIX-P0] Same forward-window cap as the Tier1+2 scan (symmetric window).
       int timeBasedMax = 1440 / MathMax(Period(), 1);
       timeBasedMax = MathMin(timeBasedMax, maxFwd * 3);
       timeBasedMax = MathMax(timeBasedMax, maxFwd);
-      if(g_signals[s].barIndex + timeBasedMax >= Bars) continue;
+      if(g_signals[s].barIndex == -1 && g_signals[s].simCachedTP != 99)
+      {
+         // Binary-loaded signal older than visible bar history: check causality by timestamp
+         if(g_signals[s].signalTime + (datetime)(timeBasedMax * PeriodSeconds(PERIOD_CURRENT)) > curSig.signalTime)
+            continue;
+      }
+      else
+      {
+         int historyShift = iBarShift(NULL,0,g_signals[s].signalTime,true);
+         if(historyShift < 0 || curSig.barIndex < 0 || Bars-1-historyShift + timeBasedMax > curSig.barIndex)
+            continue;
+      }
 
       int out, btr;
       if(g_signals[s].simCachedTP != 99)
@@ -1000,7 +944,7 @@ void ScanStoredSignalsBoth(const SignalData &curSig, int maxFwd,
       bool sameCase = (g_signals[s].caseNumber == curSig.caseNumber);
 
       // Accumulate into Tier2 (all cases) — weighted
-      if(out == 0) { t2_to++; if(sameCase) t1_to++; continue; }
+      if(out == 0) { if(sameCase) t1_to++; else t2_to++; continue; }
       t2_tw += w;
       t2_rawN++;          // [BUG#3-FIX] raw count: 1 per signal regardless of weight
       t2_sumW2 += w * w;
@@ -1036,16 +980,36 @@ void ScanStoredSignalsBoth(const SignalData &curSig, int maxFwd,
 }
 
 //+------------------------------------------------------------------+
+//| Safely resolve signal bar shift from current chart tail          |
+//+------------------------------------------------------------------+
+int ResolveSignalBarShift(const SignalData &sig)
+{
+   if(sig.barIndex >= 0 && sig.barIndex < Bars)
+      return(Bars - 1 - sig.barIndex);
+   if(sig.signalTime > 0)
+   {
+      int s = iBarShift(NULL, 0, sig.signalTime, true);
+      if(s >= 0 && s < Bars) return(s);
+   }
+   return(-1);
+}
+
+//+------------------------------------------------------------------+
 //| Main probability calculation                                       |
 //+------------------------------------------------------------------+
 void CalculateProbability(int currentSignalIndex,
-                         const double &orange[], const double &bbUp[], const double &bbLo[])
+                         const double &orange[], const double &bbUp[], const double &bbLo[],
+                         bool entryForecast = false)
 {
    static int      s_probCachedSigIdx  = -1;
    static datetime s_probCachedBarTime = 0;
    datetime curBar = iTime(NULL, 0, 0);
-   if(currentSignalIndex == s_probCachedSigIdx && curBar == s_probCachedBarTime)
+   static bool lastEntry = false;
+   static int lastGeneration = -1;
+   if(lastGeneration == g_tfGeneration && lastEntry == entryForecast && currentSignalIndex == s_probCachedSigIdx && curBar == s_probCachedBarTime)
       return;
+   lastEntry = entryForecast;
+   lastGeneration = g_tfGeneration;
    s_probCachedSigIdx  = currentSignalIndex;
    s_probCachedBarTime = curBar;
 
@@ -1133,7 +1097,7 @@ void CalculateProbability(int currentSignalIndex,
    {
       wTP1+=(t1_w1/t1_tw)*w1; wTP2+=(t1_w2/t1_tw)*w1;
       wTP3+=(t1_w3/t1_tw)*w1; wSL +=(t1_ws/t1_tw)*w1;
-      tw+=w1; totalSumW+=t1_tw; totalSumW2+=t1_sumW2;
+      tw+=w1; totalSumW+=w1; totalSumW2+=t1_sumW2*w1*w1/(t1_tw*t1_tw);
       if(t1_w1>0) wB1+=(t1_b1/t1_w1)*w1;
       if(t1_ws>0) wBS+=(t1_bs/t1_ws)*w1;
    }
@@ -1141,7 +1105,7 @@ void CalculateProbability(int currentSignalIndex,
    {
       wTP1+=(t2_w1/t2_tw)*w2; wTP2+=(t2_w2/t2_tw)*w2;
       wTP3+=(t2_w3/t2_tw)*w2; wSL +=(t2_ws/t2_tw)*w2;
-      tw+=w2; totalSumW+=t2_tw; totalSumW2+=t2_sumW2;
+      tw+=w2; totalSumW+=w2; totalSumW2+=t2_sumW2*w2*w2/(t2_tw*t2_tw);
       if(t2_w1>0) wB1+=(t2_b1/t2_w1)*w2;
       if(t2_ws>0) wBS+=(t2_bs/t2_ws)*w2;
    }
@@ -1149,7 +1113,7 @@ void CalculateProbability(int currentSignalIndex,
    {
       wTP1+=((double)t3_1/t3_t)*w3; wTP2+=((double)t3_2/t3_t)*w3;
       wTP3+=((double)t3_3/t3_t)*w3; wSL +=((double)t3_s/t3_t)*w3;
-      tw+=w3; totalSumW+=(double)t3_t; totalSumW2+=(double)t3_t;
+      tw+=w3; totalSumW+=w3; totalSumW2+=w3*w3/t3_t;
       if(t3_1>0) wB1+=(t3_b1/t3_1)*w3;
       if(t3_s>0) wBS+=(t3_bs/t3_s)*w3;
    }
@@ -1251,7 +1215,7 @@ void CalculateProbability(int currentSignalIndex,
    // STEP 2: Measure edge from data
    //=================================================================
    double measuredEdge = MeasureEdgeFromHistory(
-      curSig.caseNumber, curSig.isBuySignal, maxFwd, orange, bbUp, bbLo);
+      curSig.caseNumber, curSig.isBuySignal, maxFwd, orange, bbUp, bbLo, curSig.barIndex);
    g_cachedEdge = measuredEdge;
 
    //=================================================================
@@ -1274,10 +1238,13 @@ void CalculateProbability(int currentSignalIndex,
    double _exADXAdj = 0;
    if(InpUseADXFilter)
    {
-      int adxBarShift = Bars - 1 - curSig.barIndex;
-      double adxAdj = GetADXEdgeAdjustment(curSig.caseNumber, adxBarShift);
-      _exADXAdj = adxAdj;
-      edgeAdjustment += adxAdj;
+      int adxBarShift = ResolveSignalBarShift(curSig);
+      if(adxBarShift >= 0)
+      {
+         double adxAdj = GetADXEdgeAdjustment(curSig.caseNumber, adxBarShift);
+         _exADXAdj = adxAdj;
+         edgeAdjustment += adxAdj;
+      }
    }
 
    // --- US10Y yield-correlation edge adjustment (max ±2%, Gold inverse)
@@ -1307,7 +1274,7 @@ void CalculateProbability(int currentSignalIndex,
    // QUIET market: RSI OB/OS signals more reliable (+2% edge)
    // EVENT/spike: reduce confidence (-5% edge)
    UpdateVolRegime();
-   edgeAdjustment += GetVolRegimeEdgeAdjustment();
+
 
    // [FIX-P1] TF-adaptive edge ceiling: M1=0.56, M5=0.58, M15=0.60, M30=0.62, H1=0.63, H4+=0.65
    // Lower TFs: higher noise, larger proportional spread cost, shorter signal persistence.
@@ -1325,8 +1292,11 @@ void CalculateProbability(int currentSignalIndex,
    double adjustedEdge = MathMax(0.48, MathMin(edgeCeiling, measuredEdge + edgeAdjustment));
    double _exEdgeBeforeMktSt = adjustedEdge;
 
-   UpdateMarketState(orange, bbUp, bbLo);
-   adjustedEdge = MathMax(0.48, MathMin(edgeCeiling, adjustedEdge * g_marketState.probMultiplier));
+   if(curSig.barIndex >= 0 && curSig.barIndex < Bars)
+   {
+      UpdateMarketState(curSig.barIndex, orange, bbUp, bbLo);
+      adjustedEdge = MathMax(0.48, MathMin(edgeCeiling, 0.5 + (adjustedEdge-0.5)*g_marketState.probMultiplier));
+   }
 
    //=================================================================
    // STEP 4: Theoretical probability using adjusted edge
@@ -1369,7 +1339,7 @@ void CalculateProbability(int currentSignalIndex,
       double _eAngle = MathMax(0.48, MathMin(edgeCeiling, measuredEdge + _exMtfAdj + _exInterAdj + _exADXAdj + _exUS10YAdj + _exAngleAdj));
       g_explainData.probAfterAngle = CalculateRealMarketProbTP(_eAngle, slDist, tp1Dist, curSig.atrValue) * 100.0;
 
-      double _eMktSt = MathMax(0.48, MathMin(edgeCeiling, _exEdgeBeforeMktSt * g_marketState.probMultiplier));
+      double _eMktSt = MathMax(0.48, MathMin(edgeCeiling, 0.5 + (_exEdgeBeforeMktSt-0.5)*g_marketState.probMultiplier));
       g_explainData.probAfterMktSt = CalculateRealMarketProbTP(_eMktSt, slDist, tp1Dist, curSig.atrValue) * 100.0;
 
       g_explainData.fatTailPenalty = GetFatTailPenalty();
@@ -1458,7 +1428,7 @@ void CalculateProbability(int currentSignalIndex,
 
    //--- 1-Bar Price Confirmation (Brooks 2012)
    bool _exConfirmed = true;
-   if(curSig.barIndex < Bars - 2)
+   if(!entryForecast && curSig.barIndex >= 0 && curSig.barIndex < Bars - 2)
    {
       int sigBarShift  = Bars - 1 - curSig.barIndex;
       int nextBarShift = Bars - 1 - (curSig.barIndex + 1);
@@ -1502,8 +1472,8 @@ void CalculateProbability(int currentSignalIndex,
    // Penalizes reversal signals where MACD histogram still trends against the reversal.
    if(InpUseMACDFilter)
    {
-      int macdBarShift = Bars - 1 - curSig.barIndex;
-      double macdMod = GetMACDConfidenceModifier(curSig.isBuySignal, macdBarShift);
+      int macdBarShift = ResolveSignalBarShift(curSig);
+      double macdMod = (macdBarShift >= 0) ? GetMACDConfidenceModifier(curSig.isBuySignal, macdBarShift) : 1.0;
       g_currentProb.probTP1 *= macdMod;
       g_currentProb.probTP2 *= macdMod;
       g_currentProb.probTP3 *= macdMod;
@@ -1533,8 +1503,8 @@ void CalculateProbability(int currentSignalIndex,
          s_spikeIdx    = currentSignalIndex;
          s_spikeCurATR = 0;
          s_spikeAvgATR = 0;
-         int curBarShift = Bars - 1 - curSig.barIndex;
-         if(curBarShift >= 0)
+         int curBarShift = ResolveSignalBarShift(curSig);
+         if(curBarShift >= 0 && curBarShift < Bars)
          {
             s_spikeCurATR = iATR(NULL, 0, InpATRPeriod, curBarShift);
             int atrCount  = 0;
@@ -1667,8 +1637,8 @@ void CalculateProbability(int currentSignalIndex,
    //=================================================================
    // STEP 5.65: BRIER CALIBRATION SHRINK
    //=================================================================
-   // When Brier Score shows probability is unreliable, shrink toward 50%.
-   // shrinkFactor ramps linearly: Brier 0.20→1.0 (no shrink), 0.35→0.0 (full shrink to 50%).
+   // When Brier Score shows probability is unreliable, shrink toward the break-even probability for each target.
+   // shrinkFactor ramps linearly: Brier 0.20→1.0 (no shrink), 0.35→0.0 (full shrink to break-even).
    // 0 free parameters: 0.20 = well-calibrated threshold, 0.35 = worse than random (0.25) + margin.
    // Requires minimum 20 resolved samples — below that, Brier is noise.
    //
@@ -1684,8 +1654,8 @@ void CalculateProbability(int currentSignalIndex,
       double caseBrier  = (cbn >= 0 && cbn <= 9) ? g_brierCaseScore[cbn]   : 0.0;
 
       double shrink = 1.0;   // 1.0 = no shrink
-      string gvMinN  = "QE_BrierMinN_"  + Symbol();
-      string gvFloor = "QE_BrierFloor_" + Symbol();
+      string gvMinN  = "QE_BrierMinN_"  + QEGVScope();
+      string gvFloor = "QE_BrierFloor_" + QEGVScope();
       int brierMinN = GlobalVariableCheck(gvMinN)
          ? (int)GlobalVariableGet(gvMinN)
          : MathMax(0, InpBrierMinSamples);
@@ -1707,11 +1677,14 @@ void CalculateProbability(int currentSignalIndex,
          shrink *= (brierFloor + (1.0 - brierFloor) * valRatio);
       }
 
-      if(shrink < 1.0)
+      if(shrink < 1.0 && slDist > 0 && tp1Dist > 0 && tp2Dist > 0 && tp3Dist > 0)
       {
-         g_currentProb.probTP1 = 50.0 + (g_currentProb.probTP1 - 50.0) * shrink;
-         g_currentProb.probTP2 = 50.0 + (g_currentProb.probTP2 - 50.0) * shrink;
-         g_currentProb.probTP3 = 50.0 + (g_currentProb.probTP3 - 50.0) * shrink;
+         double neutral1 = 100.0 * slDist / (slDist + tp1Dist);
+         double neutral2 = 100.0 * slDist / (slDist + tp2Dist);
+         double neutral3 = 100.0 * slDist / (slDist + tp3Dist);
+         g_currentProb.probTP1 = neutral1 + (g_currentProb.probTP1 - neutral1) * shrink;
+         g_currentProb.probTP2 = neutral2 + (g_currentProb.probTP2 - neutral2) * shrink;
+         g_currentProb.probTP3 = neutral3 + (g_currentProb.probTP3 - neutral3) * shrink;
          g_currentProb.probSL  = 100.0 - g_currentProb.probTP1;
       }
       if(InpShowProbExplain)
@@ -1728,8 +1701,8 @@ void CalculateProbability(int currentSignalIndex,
    // After SL survival zone: edge increases slightly (survived danger).
    // After avg TP window: edge fades — signal is aging out.
    {
-      int barsAgo = iBarShift(NULL, 0, curSig.signalTime, false);
-      if(barsAgo < 0) barsAgo = 0;
+      int rawShift = iBarShift(NULL, 0, curSig.signalTime, false);
+      int barsAgo  = (rawShift > 1) ? (rawShift - 1) : 0;
       if(InpDebugMode && Period() >= TF_H4)
          Print("[EDGE-DBG TF=", Period(), "] barsAgo=", barsAgo,
                " avgTP1=", g_currentProb.avgBarsToTP1, " avgSL=", g_currentProb.avgBarsToSL,
@@ -1737,8 +1710,14 @@ void CalculateProbability(int currentSignalIndex,
                " t1tw=", DoubleToString(t1_tw,2), " t2tw=", DoubleToString(t2_tw,2),
                " t3t=", t3_t, " t3b1=", DoubleToString(t3_b1,1),
                " prelimNEff=", DoubleToString(prelimNEff,1), " minSmp=", minSamples, " probTP1=", g_currentProb.probTP1);
-      if(barsAgo > 0 && (g_currentProb.avgBarsToTP1 > 0 || g_currentProb.avgBarsToSL > 0))
+      if(!entryForecast && barsAgo > 0 && (g_currentProb.avgBarsToTP1 > 0 || g_currentProb.avgBarsToSL > 0))
          ApplyTimeDecay(barsAgo);
+      else
+      {
+         g_currentProb.decayedProbTP1 = NormalizeDouble(g_currentProb.probTP1, 1);
+         g_currentProb.decayedProbSL  = NormalizeDouble(g_currentProb.probSL, 1);
+         g_currentProb.survivalRatio  = 1.0;
+      }
    }
 
    //=================================================================

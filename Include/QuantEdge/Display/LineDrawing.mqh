@@ -1,4 +1,4 @@
-﻿//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //|                                             LineDrawing.mqh        |
 //|                         QuantEdge - SL/TP Lines & Labels        |
 //+------------------------------------------------------------------+
@@ -135,12 +135,31 @@ void DrawProbabilityLabels(bool dimMode = false)
       ? " [n=" + IntegerToString(realN) + "/" + IntegerToString(g_currentProb.totalSamples) + "]"
       : " [theo]";
 
+   int mtfAgree = (InpShowMTF && g_mtfCount > 0) ? CalculateMTFAgreement() : 0;
+   double slDist  = MathAbs(sig.entryPrice - sig.stopLoss);
+   double tp1Dist = MathAbs(sig.takeProfit1 - sig.entryPrice);
+   double tp2Dist = MathAbs(sig.takeProfit2 - sig.entryPrice);
+   double tp3Dist = MathAbs(sig.takeProfit3 - sig.entryPrice);
+
+   TradeRecommendation rec1 = GetTradeRecommendation(
+      sig.caseNumber, sig.isBuySignal, g_currentProb.probTP1, g_currentProb.probSL,
+      realN, mtfAgree, slDist, tp1Dist, sig.atrValue, sig.signalTime);
+   TradeRecommendation rec2 = GetTradeRecommendation(
+      sig.caseNumber, sig.isBuySignal, g_currentProb.probTP2, 100.0 - g_currentProb.probTP2,
+      realN, mtfAgree, slDist, tp2Dist, sig.atrValue, sig.signalTime);
+   TradeRecommendation rec3 = GetTradeRecommendation(
+      sig.caseNumber, sig.isBuySignal, g_currentProb.probTP3, 100.0 - g_currentProb.probTP3,
+      realN, mtfAgree, slDist, tp3Dist, sig.atrValue, sig.signalTime);
+
+   int confTP1 = sig.forecast.valid ? (int)MathRound(sig.forecast.RecConfidence) : rec1.confidence;
+
    color dimClr = clrDarkGray;
 
-   // SL: append prob to price tag
+   // SL: append prob + confidence to price tag
    ObjectSetString(0, PREFIX_LINE+"T_SL", OBJPROP_TEXT,
       "SL " + DoubleToString(sig.stopLoss,_Digits) + "  " +
-      DoubleToString(g_currentProb.probSL,1) + "%" + ni);
+      DoubleToString(g_currentProb.probSL,1) + "%" + ni +
+      " Conf:" + IntegerToString(confTP1));
    if(dimMode) ObjectSetInteger(0, PREFIX_LINE+"T_SL", OBJPROP_COLOR, dimClr);
 
    UpdateTPHitStatus(g_activeSignalIndex);
@@ -177,7 +196,8 @@ void DrawProbabilityLabels(bool dimMode = false)
          p1 += " ~" + IntegerToString((int)g_currentProb.avgBarsToTP1) + "bars";
    }
    ObjectSetString(0, PREFIX_LINE+"T_T1", OBJPROP_TEXT,
-      "TP1 " + DoubleToString(sig.takeProfit1,_Digits) + "  " + p1);
+      "TP1 " + DoubleToString(sig.takeProfit1,_Digits) + "  " + p1 +
+      " Conf:" + IntegerToString(confTP1));
    ObjectSetInteger(0, PREFIX_LINE+"T_T1", OBJPROP_COLOR, c1);
 
    // TP2
@@ -198,7 +218,8 @@ void DrawProbabilityLabels(bool dimMode = false)
    else
       p2 = DoubleToString(g_currentProb.probTP2,1) + "%";
    ObjectSetString(0, PREFIX_LINE+"T_T2", OBJPROP_TEXT,
-      "TP2 " + DoubleToString(sig.takeProfit2,_Digits) + "  " + p2);
+      "TP2 " + DoubleToString(sig.takeProfit2,_Digits) + "  " + p2 +
+      " Conf:" + IntegerToString(rec2.confidence));
    ObjectSetInteger(0, PREFIX_LINE+"T_T2", OBJPROP_COLOR, c2);
 
    // TP3
@@ -219,14 +240,16 @@ void DrawProbabilityLabels(bool dimMode = false)
    else
       p3 = DoubleToString(g_currentProb.probTP3,1) + "%";
    ObjectSetString(0, PREFIX_LINE+"T_T3", OBJPROP_TEXT,
-      "TP3 " + DoubleToString(sig.takeProfit3,_Digits) + "  " + p3);
+      "TP3 " + DoubleToString(sig.takeProfit3,_Digits) + "  " + p3 +
+      " Conf:" + IntegerToString(rec3.confidence));
    ObjectSetInteger(0, PREFIX_LINE+"T_T3", OBJPROP_COLOR, c3);
 
-   // ENTRY: win/loss
+   // ENTRY: win/loss + confidence
    ObjectSetString(0, PREFIX_LINE+"T_EN", OBJPROP_TEXT,
       "EN " + DoubleToString(sig.entryPrice,_Digits) +
       " | W:" + DoubleToString(g_currentProb.probTP1,1) +
-      "% L:" + DoubleToString(g_currentProb.probSL,1) + "%");
+      "% L:" + DoubleToString(g_currentProb.probSL,1) +
+      "% | Conf:" + IntegerToString(confTP1));
    ObjectSetInteger(0, PREFIX_LINE+"T_EN", OBJPROP_COLOR, dimMode ? dimClr : clrWhite);
    ObjectSetInteger(0, PREFIX_LINE+"T_EN", OBJPROP_FONTSIZE, 8);
 }

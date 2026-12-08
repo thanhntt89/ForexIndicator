@@ -3,6 +3,25 @@
 #define SESSION_BLOCKS 4
 #define CASE_COUNT     9
 
+struct EntryForecast
+{
+   bool valid;
+   double ProbTP1;
+   double ProbTP2;
+   double ProbTP3;
+   double ProbSL;
+   double ProbSamples;
+   double ProbDecayedTP1;
+   double ProbSurvivalRatio;
+   double ProbExpiresMin;
+   double XGBProbTP1;
+   double XGBActive;
+   double RecLevel;
+   double RecConfidence;
+   double RecEV;
+   double RecSuggestedRisk;
+};
+
 struct SignalData
 {
    datetime signalTime;    // Broker local time at signal bar open (raw, as seen by iTime())
@@ -45,6 +64,7 @@ struct SignalData
    double   xgbShadowPredictedProb; // Shadow model probTP1 at signal creation (for A/B shadow Brier tracking)
    double   optimizedEV;      // EV at optimized SL/TP (0 = not optimized)
    double   initialEV;        // EV at original SL/TP before optimization
+   EntryForecast forecast;
    bool     wasOptimized;     // true if EV optimization was applied
 };
 
