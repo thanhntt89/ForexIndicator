@@ -587,7 +587,9 @@ bool LoadSessionStatsBinary()
 //   v1 = 0x52534901 (RSI\x01): struct gốc không có signalTimeUTC
 //   v2 = 0x52534902 (RSI\x02): thêm signalTimeUTC (datetime = 8 bytes) — ISSUE #4 FIX
 //   v3 = 0x52534903 (RSI\x03): thêm predictedProb (double = 8 bytes) — Brier calibration
-#define SIG_BINARY_MAGIC 0x52534904  // SELL outcomes use Ask
+//   v4 = 0x52534904 (RSI\x04): SELL outcomes use Ask
+//   v5 = 0x52534905 (RSI\x05): Bounded EV-opt SL + bar-local ATR minSL
+#define SIG_BINARY_MAGIC 0x52534905  // Bounded EV-opt SL + bar-local ATR minSL
 
 void SaveSignalsBinary()
 {
@@ -624,8 +626,7 @@ void LoadAndMergeSignalsBinary(datetime windowStartTime = 0)
    // File với struct khác size (thêm/bớt field) → structSize mismatch → reject.
    int magic      = FileReadInteger(fh);
    int structSize = FileReadInteger(fh);
-   bool legacyBidLabels = (magic == 0x52534903);
-   if((magic != SIG_BINARY_MAGIC && !legacyBidLabels) || structSize != (int)sizeof(SignalData))
+   if(magic != SIG_BINARY_MAGIC || structSize != (int)sizeof(SignalData))
    {
       FileClose(fh);
       if(QEIsPrimaryWriter(InpEAMode))
@@ -648,7 +649,6 @@ void LoadAndMergeSignalsBinary(datetime windowStartTime = 0)
    for(int i = 0; i < savedCount; i++)
    {
       if(FileReadStruct(fh, saved[i]) != (uint)sizeof(SignalData)) break;
-      if(legacyBidLabels && !saved[i].isBuySignal) saved[i].simCachedTP = 99;
       readOk++;
    }
    FileClose(fh);

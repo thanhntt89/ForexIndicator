@@ -197,7 +197,7 @@ int GetBrokerGMTOffset()
    }
 
    int offsetSeconds = (int)(brokerTime - gmtTime);
-   int offsetHours = offsetSeconds / 3600;
+   int offsetHours = (int)MathRound((double)offsetSeconds / 3600.0);
 
    if(offsetHours < -12 || offsetHours > 14)
       offsetHours = 2;
@@ -398,10 +398,10 @@ int GetNormalizedSLLookback()
    return(MathMax(InpSLSwingLookback,minMin/Period()));
 }
 
-double GetNormalizedSpreadBuffer()
+double GetNormalizedSpreadBuffer(double barATR = 0.0)
 {
    double spread=MarketInfo(Symbol(),MODE_SPREAD)*_Point;
-   double atr=iATR(NULL,0,InpATRPeriod,1);
+   double atr=(barATR > 0) ? barATR : iATR(NULL,0,InpATRPeriod,1);
    if(atr==0) return(spread);
    double pct=spread/atr;
    if(pct<0.05) return(spread);
@@ -409,9 +409,9 @@ double GetNormalizedSpreadBuffer()
    return(spread*2.0);
 }
 
-double GetMinSLDistance()
+double GetMinSLDistance(double barATR = 0.0)
 {
-   double atrMin=iATR(NULL,0,InpATRPeriod,1);
+   double atrMin=(barATR > 0) ? barATR : iATR(NULL,0,InpATRPeriod,1);
    double brokerMin=MathMax(MarketInfo(Symbol(),MODE_STOPLEVEL),
                             MarketInfo(Symbol(),MODE_FREEZELEVEL))*_Point;
    return(MathMax(atrMin,brokerMin));
@@ -894,8 +894,8 @@ TradeRecommendation GetTradeRecommendation(
    // ============================================
    int minReqSamples = GetMinSamplesForTimeframe();
 
-   // EV score (0..55): zero at EV<=0, hyperbolic saturation
-   double evScore = (ev <= 0.0) ? 0.0 : 55.0 * (ev / (ev + 0.06));
+   // EV score (0..55): zero at EV<=0, smooth hyperbolic saturation (k=0.15)
+   double evScore = (ev <= 0.0) ? 0.0 : 55.0 * (ev / (ev + 0.15));
 
    // Data maturity score (0..25): scaled against TF-specific full sample threshold
    double dataScore = (probSamples > 0 && minReqSamples > 0)

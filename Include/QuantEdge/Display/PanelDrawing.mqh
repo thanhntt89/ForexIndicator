@@ -1,4 +1,4 @@
-﻿//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //|                                            PanelDrawing.mqh       |
 //|                         QuantEdge - Info Panel Drawing         |
 //+------------------------------------------------------------------+
@@ -357,6 +357,53 @@ void DrawPerfReport(int px, int pad, int fs, int &cy, bool compact)
    }
 }
 
+void ApplyFrozenForecastToRec(const SignalData &sig, double slDist, double tp1Dist, TradeRecommendation &rec)
+{
+   if(!sig.forecast.valid) return;
+   rec.confidence    = (int)MathRound(sig.forecast.RecConfidence);
+   rec.ev            = sig.forecast.RecEV;
+   rec.suggestedRisk = sig.forecast.RecSuggestedRisk;
+   rec.level         = (ENUM_RECOMMENDATION)(int)MathRound(sig.forecast.RecLevel);
+
+   int fN = (int)MathRound(sig.forecast.ProbSamples);
+   switch(rec.level)
+   {
+      case REC_STRONG_ENTRY:
+         rec.label      = "STRONG ENTRY";
+         rec.labelColor = clrLime;
+         break;
+      case REC_ENTRY:
+         rec.label      = "ENTRY";
+         rec.labelColor = clrLime;
+         break;
+      case REC_CAUTION_ENTRY:
+         rec.label      = "CAUTION ENTRY";
+         rec.labelColor = clrYellow;
+         break;
+      case REC_COUNTER_TREND:
+         rec.label      = "AVOID (Counter Trend)";
+         rec.labelColor = clrRed;
+         break;
+      case REC_AVOID:
+         rec.label      = "AVOID";
+         rec.labelColor = clrRed;
+         break;
+      default:
+         rec.label      = (fN < 20)
+            ? ("WAIT (Low Data n=" + IntegerToString(fN) + ")")
+            : "WAIT";
+         rec.labelColor = clrOrange;
+         break;
+   }
+
+   double rr = (slDist > 0) ? tp1Dist / slDist : 0.0;
+   if(fN < 20)
+      rec.reason = "n=" + IntegerToString(fN) + "<20 min | Theoretical prob only | EV:" + DoubleToString(rec.ev, 2) + "R";
+   else
+      rec.reason = "EV:" + DoubleToString(rec.ev, 2) + "R | R:R 1:" + DoubleToString(rr, 1) +
+                   " | Win:" + DoubleToString(sig.forecast.ProbTP1, 1) + "%";
+}
+
 //+------------------------------------------------------------------+
 void DrawInfoPanel(int signalIndex)
 {
@@ -612,6 +659,7 @@ void DrawInfoPanel(int signalIndex)
       rec = GetTradeRecommendation(
          sig.caseNumber, isBuy, g_currentProb.probTP1, g_currentProb.probSL,
          recN, mtfAgree, slDist, tp1Dist, sig.atrValue, sig.signalTime);
+      ApplyFrozenForecastToRec(sig, slDist, tp1Dist, rec);
    }
    // V11: Suppress entry zones when recommendation is AVOID/WAIT/COUNTER_TREND
    bool suppressZones = false;
@@ -932,11 +980,9 @@ void DrawInfoPanel(int signalIndex)
          "Score "+IntegerToString(rec.confidence)+"/100 below entry threshold (35)",
          clrGray, fs-2, false);
       cy += lh;
-      string metLine = "Win:"+DoubleToString(g_currentProb.probTP1,1)+"%";
-      double evCalc = 0;
-      if(slDist > 0)
-         evCalc = (g_currentProb.probTP1/100.0 * tp1Dist/slDist) - ((1.0 - g_currentProb.probTP1/100.0) * 1.0);
-      metLine += " | EV:"+DoubleToString(evCalc,2)+"R";
+      double showWin = sig.forecast.valid ? sig.forecast.ProbTP1 : g_currentProb.probTP1;
+      string metLine = "Win:"+DoubleToString(showWin,1)+"%";
+      metLine += " | EV:"+DoubleToString(rec.ev,2)+"R";
       if(g_walkForward.oosSamples >= 3 && !g_walkForward.isRobust) metLine += " | WF overfit";
       if(g_spreadRegime.isExtreme) metLine += " | Spread extreme";
       else if(g_spreadRegime.isSpike) metLine += " | Spread spike";
@@ -1558,6 +1604,7 @@ void DrawManualPanel(int signalIndex)
          rec = GetTradeRecommendation(
             sig.caseNumber, isBuy, g_currentProb.probTP1, g_currentProb.probSL,
             recN, mtfAgree, slDist, tp1Dist, sig.atrValue, sig.signalTime);
+         ApplyFrozenForecastToRec(sig, slDist, tp1Dist, rec);
          if(rec.level == REC_AVOID || rec.level == REC_COUNTER_TREND || rec.level == REC_WAIT)
             suppressZones = true;
       }

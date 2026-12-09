@@ -4,6 +4,35 @@ File này ghi nhận các bản sửa đổi của `QuantEdge_EA_Template` (MT4 
 
 ---
 
+## Indicator Build `2026-12-09.2-panel-conf-sync` (2026-12-09)
+
+- **Nguyên nhân đã phát hiện:** `LineDrawing.mqh` khóa nhãn `SL`/`EN`/`TP1` theo `sig.forecast.RecConfidence` lúc vào kèo (`Conf:16`), trong khi `PanelDrawing.mqh` (`DrawInfoPanel` / `DrawManualPanel`) vẫn tính lại `GetTradeRecommendation()` theo `g_currentProb` đã suy giảm theo thời gian và trạng thái live (`5/100`), gây lệch ngay trên cùng 1 chart.
+- **Thay đổi:**
+  - `Include/QuantEdge/Display/PanelDrawing.mqh`: thêm `ApplyFrozenForecastToRec()`, đồng bộ `rec.confidence`, `rec.ev`, `rec.level`, `rec.label`, `rec.reason` và dòng `EZ_R2` của Dashboard + Manual Panel với `sig.forecast` khi `sig.forecast.valid == true`.
+  - `QuantEdge_RSI.mq4` & `QuantEdge_RSI.mq5`: dùng chung `ApplyFrozenForecastToRec()` cho `suppressDisplay` và nâng `IND_BUILD_TAG` lên `"2026-12-09.2-panel-conf-sync"`.
+
+---
+
+## Indicator Build `2026-12-09.1-evscore-smooth` (2026-12-09)
+
+- `Include/QuantEdge/Analysis/Normalize.mqh`: đổi hằng số bão hòa `evScore` từ `0.06` → `0.15` (`55 * ev / (ev + 0.15)`) để giảm nhạy quá mức quanh vùng hòa vốn (`EV = 0..+0.03R`) giữa các sàn khác spread; nâng `IND_BUILD_TAG` lên `"2026-12-09.1-evscore-smooth"`.
+
+---
+
+## Indicator Build `2026-12-08.2-sltp-gmt-fix` (2026-12-08)
+
+### Khắc phục lệch SL/TP lịch sử & múi giờ giữa 2 sàn (`ThinkMarkets-Demo` vs `Exness-Trial9`)
+- **Nguyên nhân đã phát hiện:**
+  1. `OptimizeSLTP_EV()` trong `SLTPOptimizer.mqh` cho phép `structSLDist` mở rộng theo swing/volume pivot mà không khóa trần, đẩy SL/TP một số tín hiệu cũ lên `$68–$108` (`5x–9x ATR`) và đảo ngược kết quả mô phỏng lịch sử giữa 2 sàn (`43/86` tín hiệu lệch).
+  2. `GetMinSLDistance()` và `GetNormalizedSpreadBuffer()` trong `Normalize.mqh` đọc `iATR(..., 1)` của nến hiện tại thay vì ATR của chính cây nến tín hiệu (look-ahead bias).
+  3. `GetBrokerGMTOffset()` dùng chia nguyên cắt cụt `offsetSeconds / 3600` (`7198s / 3600 = 1`), khiến broker GMT+2 hiển thị sai thành `GMT+1` khi tick trễ 1–2s.
+- **Thay đổi:**
+  - `Include/QuantEdge/Engine/SLTPOptimizer.mqh`: khóa trần `structSLDist` theo `maxStructSL = MathMin(slMax, MathMax(slSearchHi, atrVal * GetActiveSLRatio() * 1.5))`.
+  - `Include/QuantEdge/Analysis/Normalize.mqh`, `Include/QuantEdge/Engine/SLTP.mqh`, `QuantEdge_RSI.mq4`, `QuantEdge_RSI.mq5`: truyền `barATR` của chính cây nến tín hiệu vào `GetNormalizedSpreadBuffer(barATR)` và `GetMinSLDistance(barATR)`; đổi `GetBrokerGMTOffset()` sang `MathRound(offsetSeconds / 3600.0)`; nâng `IND_BUILD_TAG` lên `"2026-12-08.2-sltp-gmt-fix"`.
+  - `Include/QuantEdge/Analysis/SessionStatistics.mqh`: nâng `SIG_BINARY_MAGIC` lên `0x52534905` để tự động xóa và rebuild lại các file `.bin` cũ có record SL `$68–$108`.
+
+---
+
 ## Build `2026-12-08.4-brier-seq-sync` (2026-12-08)
 
 ### Khắc phục triệt để lệch `Conf=30, Prob=46.10%` vs `Conf=41, Prob=48.10%` khi reload & retry

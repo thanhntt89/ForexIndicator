@@ -1,0 +1,1432 @@
+{
+  ".claude/settings.json": {
+    "mtime": 1794622544.863898,
+    "seen": 1794622557.233253,
+    "ast_hash": "324d446183b86bd3a51e2bea1a977bc4",
+    "semantic_hash": "324d446183b86bd3a51e2bea1a977bc4",
+    "ast_empty": true
+  },
+  ".codex/hooks.json": {
+    "mtime": 1794622544.6579242,
+    "seen": 1794622557.2332597,
+    "ast_hash": "d821f520f13ea7951f1a16b234ea4652",
+    "semantic_hash": "d821f520f13ea7951f1a16b234ea4652",
+    "ast_empty": true
+  },
+  "Documents/reviews/generate_html.py": {
+    "mtime": 1780995138.3519726,
+    "seen": 1794622557.233262,
+    "ast_hash": "0f110ca26f30da1ad0d77b84246ea952",
+    "semantic_hash": "0f110ca26f30da1ad0d77b84246ea952"
+  },
+  "Documents/reviews/generate_pdf.py": {
+    "mtime": 1780977212.1414762,
+    "seen": 1794622557.2335086,
+    "ast_hash": "37448bab474ea4a0d894b52a779fc24f",
+    "semantic_hash": "37448bab474ea4a0d894b52a779fc24f"
+  },
+  "document/generate_html.py": {
+    "mtime": 1780995138.3519726,
+    "seen": 1794622557.2336876,
+    "ast_hash": "0f110ca26f30da1ad0d77b84246ea952",
+    "semantic_hash": "0f110ca26f30da1ad0d77b84246ea952"
+  },
+  "document/generate_pdf.py": {
+    "mtime": 1780977212.1414762,
+    "seen": 1794622557.2338693,
+    "ast_hash": "37448bab474ea4a0d894b52a779fc24f",
+    "semantic_hash": "37448bab474ea4a0d894b52a779fc24f"
+  },
+  "make.ps1": {
+    "mtime": 1796712806.0270982,
+    "seen": 1796735289.8083,
+    "ast_hash": "0e02135e660bd5743c29b047d5b81a21",
+    "semantic_hash": ""
+  },
+  "tools/.xgb_state.json": {
+    "mtime": 1787240812.8574612,
+    "seen": 1794622557.234338,
+    "ast_hash": "7768a7169c817f2a45865bff6bb55630",
+    "semantic_hash": "7768a7169c817f2a45865bff6bb55630",
+    "ast_empty": true
+  },
+  "tools/backtest_analyzer.py": {
+    "mtime": 1786367349.973631,
+    "seen": 1794622557.2343395,
+    "ast_hash": "d40be3d1c9c8ff5148b1ed3daad6a85a",
+    "semantic_hash": "d40be3d1c9c8ff5148b1ed3daad6a85a"
+  },
+  "tools/basket_analyzer.py": {
+    "mtime": 1790346154.5356753,
+    "seen": 1794622557.2344582,
+    "ast_hash": "ede81f7c878fac812d3de6c903c4f369",
+    "semantic_hash": "ede81f7c878fac812d3de6c903c4f369"
+  },
+  "tools/dca_counterfactual.py": {
+    "mtime": 1790354371.2756305,
+    "seen": 1794622557.23456,
+    "ast_hash": "588d3a5bb0cb5ee586706cffa7425e78",
+    "semantic_hash": "588d3a5bb0cb5ee586706cffa7425e78"
+  },
+  "tools/make_presets.py": {
+    "mtime": 1790354371.2796443,
+    "seen": 1794622557.2346985,
+    "ast_hash": "73786a5d64b50c4819e3a25ce8f30e27",
+    "semantic_hash": "73786a5d64b50c4819e3a25ce8f30e27"
+  },
+  "tools/model_registry.py": {
+    "mtime": 1786000468.3169694,
+    "seen": 1794622557.2349317,
+    "ast_hash": "4f7832366714a3ad6acdb4a087152d3c",
+    "semantic_hash": "4f7832366714a3ad6acdb4a087152d3c"
+  },
+  "tools/quantedge_xgboost_train.py": {
+    "mtime": 1796712229.687495,
+    "seen": 1796735289.80832,
+    "ast_hash": "e61cc6e397e22c04781035cedb4722d5",
+    "semantic_hash": ""
+  },
+  "tools/signal_edge.py": {
+    "mtime": 1790821365.9734836,
+    "seen": 1794622557.2352886,
+    "ast_hash": "b8c56f86ce3bba1d3010b62ab82c948b",
+    "semantic_hash": "b8c56f86ce3bba1d3010b62ab82c948b"
+  },
+  "tools/xgb_config.json": {
+    "mtime": 1786000468.3292687,
+    "seen": 1794622557.2354732,
+    "ast_hash": "ea3fda740f76af589f2f4512161e4e81",
+    "semantic_hash": "ea3fda740f76af589f2f4512161e4e81",
+    "ast_empty": true
+  },
+  "tools/xgb_service.py": {
+    "mtime": 1786010691.1999607,
+    "seen": 1794622557.2354755,
+    "ast_hash": "34b7455c2d973f9d23fd8b4965b20caa",
+    "semantic_hash": "34b7455c2d973f9d23fd8b4965b20caa"
+  },
+  "tools/zone_edge.py": {
+    "mtime": 1783308003.5583806,
+    "seen": 1794622557.2356436,
+    "ast_hash": "3909b050e3bd4a5e52f0a5a14dc96747",
+    "semantic_hash": "3909b050e3bd4a5e52f0a5a14dc96747"
+  },
+  ".agents/skills/ai-memory-durable-pages/SKILL.md": {
+    "mtime": 1794622549.0472095,
+    "seen": 1795784188.7487657,
+    "ast_hash": "2fb3e7153c6083c622b84c9998b07626",
+    "semantic_hash": ""
+  },
+  ".agents/skills/ai-memory-handoff/SKILL.md": {
+    "mtime": 1794622549.0340905,
+    "seen": 1795784188.748767,
+    "ast_hash": "6a5ccdcd6382f16a42a663d4b70f3e74",
+    "semantic_hash": ""
+  },
+  ".agents/skills/ai-memory-learning-maintenance/SKILL.md": {
+    "mtime": 1794622549.0562117,
+    "seen": 1795784188.748768,
+    "ast_hash": "b2c578815171b465269fc095a5ec0b60",
+    "semantic_hash": ""
+  },
+  ".agents/skills/ai-memory-messaging/SKILL.md": {
+    "mtime": 1794622549.0382073,
+    "seen": 1795784188.7487688,
+    "ast_hash": "6ac9ea920f529645ec414a1f0a0c37f0",
+    "semantic_hash": ""
+  },
+  ".agents/skills/ai-memory-retrieval/SKILL.md": {
+    "mtime": 1794622549.0237126,
+    "seen": 1795784188.74877,
+    "ast_hash": "c3cab7f717e26445f3df175bc8d42985",
+    "semantic_hash": ""
+  },
+  ".agents/skills/ai-memory-routing-install/SKILL.md": {
+    "mtime": 1794622549.0607133,
+    "seen": 1795784188.7487707,
+    "ast_hash": "cfa27e53f82e4334a8f35f7031a4a9dd",
+    "semantic_hash": ""
+  },
+  ".claude/skills/ai-memory-durable-pages/SKILL.md": {
+    "mtime": 1794622549.1260273,
+    "seen": 1795784188.7487717,
+    "ast_hash": "2fb3e7153c6083c622b84c9998b07626",
+    "semantic_hash": ""
+  },
+  ".claude/skills/ai-memory-handoff/SKILL.md": {
+    "mtime": 1794622549.1170273,
+    "seen": 1795784188.7487724,
+    "ast_hash": "6a5ccdcd6382f16a42a663d4b70f3e74",
+    "semantic_hash": ""
+  },
+  ".claude/skills/ai-memory-learning-maintenance/SKILL.md": {
+    "mtime": 1794622549.135543,
+    "seen": 1795784188.7487733,
+    "ast_hash": "b2c578815171b465269fc095a5ec0b60",
+    "semantic_hash": ""
+  },
+  ".claude/skills/ai-memory-messaging/SKILL.md": {
+    "mtime": 1794622549.1210284,
+    "seen": 1795784188.748774,
+    "ast_hash": "6ac9ea920f529645ec414a1f0a0c37f0",
+    "semantic_hash": ""
+  },
+  ".claude/skills/ai-memory-retrieval/SKILL.md": {
+    "mtime": 1794622549.1042335,
+    "seen": 1795784188.748775,
+    "ast_hash": "c3cab7f717e26445f3df175bc8d42985",
+    "semantic_hash": ""
+  },
+  ".claude/skills/ai-memory-routing-install/SKILL.md": {
+    "mtime": 1794622549.1405413,
+    "seen": 1795784188.7487757,
+    "ast_hash": "cfa27e53f82e4334a8f35f7031a4a9dd",
+    "semantic_hash": ""
+  },
+  ".claude/skills/review/SKILL.md": {
+    "mtime": 1793812746.1521654,
+    "seen": 1795784188.7487767,
+    "ast_hash": "64549108a8341ae83f2150a8f80dcf6a",
+    "semantic_hash": ""
+  },
+  "AGENTS.md": {
+    "mtime": 1796741087.7947853,
+    "seen": 1796741278.0567577,
+    "ast_hash": "2904daf86b72dd9becb916e524f442fb",
+    "semantic_hash": ""
+  },
+  "CLAUDE.md": {
+    "mtime": 1796741088.5215306,
+    "seen": 1796741278.0567603,
+    "ast_hash": "91e73cebb563453695d6f10494272dec",
+    "semantic_hash": ""
+  },
+  "Document_System/00_PLATFORM_OVERVIEW.md": {
+    "mtime": 1785163277.0123231,
+    "seen": 1795784188.748779,
+    "ast_hash": "c64a338954744ef3bb67534d025248a4",
+    "semantic_hash": ""
+  },
+  "Document_System/01_ARCHITECTURE.md": {
+    "mtime": 1785163322.005928,
+    "seen": 1795784188.7487798,
+    "ast_hash": "c5c4c2181de8232fa3115de6558177f9",
+    "semantic_hash": ""
+  },
+  "Document_System/02_LOT_SIZING.md": {
+    "mtime": 1785163450.039678,
+    "seen": 1795784188.7487807,
+    "ast_hash": "2e97f00aac22d718dc0044014db91dc4",
+    "semantic_hash": ""
+  },
+  "Document_System/03_PROBABILITY_PIPELINE.md": {
+    "mtime": 1785163501.5578697,
+    "seen": 1795784188.748782,
+    "ast_hash": "bd6e6cdc321979109f06cfe0ea3f1e5c",
+    "semantic_hash": ""
+  },
+  "Document_System/04_RISK_MANAGER.md": {
+    "mtime": 1785163526.6057293,
+    "seen": 1795784188.7487826,
+    "ast_hash": "848983a31a5a8cb34fe7c0d4a58cd171",
+    "semantic_hash": ""
+  },
+  "Document_System/05_SIGNAL_INTERFACE.md": {
+    "mtime": 1785163556.920811,
+    "seen": 1795784188.7487833,
+    "ast_hash": "876ba446df92009f6e55ee74d0513db9",
+    "semantic_hash": ""
+  },
+  "Document_System/05b_SIGNAL_CONTRACT.md": {
+    "mtime": 1785412131.0704079,
+    "seen": 1795784188.7487843,
+    "ast_hash": "3d80e221672d83badf5abb002645fee5",
+    "semantic_hash": ""
+  },
+  "Document_System/06_PANEL_UX.md": {
+    "mtime": 1785163729.4886093,
+    "seen": 1795784188.7487853,
+    "ast_hash": "e450288fbe062362c26ab3cd17f6a878",
+    "semantic_hash": ""
+  },
+  "Document_System/07_WALKFORWARD.md": {
+    "mtime": 1785163813.9586344,
+    "seen": 1795784188.748786,
+    "ast_hash": "c316a1e8b0290e057647801af34133b2",
+    "semantic_hash": ""
+  },
+  "Document_System/08_XGB_AI.md": {
+    "mtime": 1785163853.6014793,
+    "seen": 1795784188.7487867,
+    "ast_hash": "942566cb36ce8b38d6f3d2387738cd0d",
+    "semantic_hash": ""
+  },
+  "Document_System/09_ENTRY_ZONES.md": {
+    "mtime": 1785163904.525947,
+    "seen": 1795784188.7487879,
+    "ast_hash": "d15a5a415ecacc694ff6842bfafaa919",
+    "semantic_hash": ""
+  },
+  "Document_System/10_IMPLEMENTATION_ROADMAP.md": {
+    "mtime": 1785163945.3092759,
+    "seen": 1795784188.7487888,
+    "ast_hash": "94018c3f5455183aac9b4568beedae18",
+    "semantic_hash": ""
+  },
+  "Document_System/11_ARCHITECTURE_AUDIT.md": {
+    "mtime": 1785200449.278967,
+    "seen": 1795784188.7487895,
+    "ast_hash": "8ea5380ad8b1b0a0113315e36d003b50",
+    "semantic_hash": ""
+  },
+  "Document_System/12_EA_EXPORT_CONTRACT.md": {
+    "mtime": 1785923199.9152646,
+    "seen": 1795784188.7487903,
+    "ast_hash": "271a9247aa1fa3dce21cd9346994ce32",
+    "semantic_hash": ""
+  },
+  "Document_System/13_MTF_PROBABILITY_WEIGHTING.md": {
+    "mtime": 1787240812.8346746,
+    "seen": 1795784188.7487912,
+    "ast_hash": "f27a5a16823480db0fe307e496463263",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/MASTER_PLAN.md": {
+    "mtime": 1786367349.8038366,
+    "seen": 1795784188.7487922,
+    "ast_hash": "c1cefe2a6b8da7d38f62ccdaab3a7b48",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/PHASE_0_RESTRUCTURE.md": {
+    "mtime": 1785412131.072455,
+    "seen": 1795784188.748793,
+    "ast_hash": "9c9d84fc23a6ae61db611286e9e1ec3b",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/SPRINT_0_POSITION_SIZING.md": {
+    "mtime": 1785485547.6220903,
+    "seen": 1795784188.7487936,
+    "ast_hash": "e60110f3de36315db54cec0dce52ac55",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/SPRINT_1_RISK_BUDGET.md": {
+    "mtime": 1785485547.622603,
+    "seen": 1795784188.7487943,
+    "ast_hash": "7de3d360d15438d1852ea185c2625212",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/SPRINT_2_SIGNAL_INTERFACE.md": {
+    "mtime": 1785498796.9204996,
+    "seen": 1795784188.748795,
+    "ast_hash": "eb6ac9c3205729c9e88d10953f41c491",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/SPRINT_3_EXPORT_API.md": {
+    "mtime": 1785923199.9179423,
+    "seen": 1795784188.748796,
+    "ast_hash": "0a3a735cfe19b2844c351e5672eb1868",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/SPRINT_4_XGB_AUTOTRAIN.md": {
+    "mtime": 1786000468.308852,
+    "seen": 1795784188.7487967,
+    "ast_hash": "81357b0b6b21bfa9858a0bd60eb76a16",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/SPRINT_5_ENHANCED_UX.md": {
+    "mtime": 1786367349.8118646,
+    "seen": 1795784188.7487974,
+    "ast_hash": "ff1dc77881757328a2f40c5a10da98fc",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/SPRINT_6_BACKTEST.md": {
+    "mtime": 1786367349.8182588,
+    "seen": 1795784188.7487981,
+    "ast_hash": "b7d00838e2ff1729a3b89bd0d02b2340",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/Sprint6/FILE_01_Structs.md": {
+    "mtime": 1786367349.825364,
+    "seen": 1795784188.748799,
+    "ast_hash": "6f214345835ee8851034ba4c6bf6fc96",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/Sprint6/FILE_02_Globals.md": {
+    "mtime": 1786367349.8314672,
+    "seen": 1795784188.7488,
+    "ast_hash": "e96649c55b2001ab79c12e42c8153e74",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/Sprint6/FILE_03_SignalLogger.md": {
+    "mtime": 1786367349.8375611,
+    "seen": 1795784188.748801,
+    "ast_hash": "beb46dba91d8d4ff7302f06b66554c29",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/Sprint6/FILE_04_VirtualTradeTracker.md": {
+    "mtime": 1786367349.843194,
+    "seen": 1795784188.7488017,
+    "ast_hash": "760fb93c4ace8b8f2a8083b9ef25bb77",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/Sprint6/FILE_05_LineDrawing.md": {
+    "mtime": 1786367349.8497994,
+    "seen": 1795784188.748803,
+    "ast_hash": "a88a00b4b97821e7639332b5bf4ee0c5",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/Sprint6/FILE_06_MainFiles.md": {
+    "mtime": 1786367349.8577878,
+    "seen": 1795784188.7488036,
+    "ast_hash": "698d1121d9a700a22ba4ea3f9943fdee",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/Sprint6/FILE_07_Config.md": {
+    "mtime": 1786367349.8719249,
+    "seen": 1795784188.7488043,
+    "ast_hash": "51b0a2c7b64ef302fb3195ad39300786",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/Sprint6/FILE_08_PanelDrawing.md": {
+    "mtime": 1786367349.8780062,
+    "seen": 1795784188.748805,
+    "ast_hash": "be1cca6ff9c4e009993d2166ce42fe87",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/Sprint6/FILE_09_EA_OnTester.md": {
+    "mtime": 1786367349.884069,
+    "seen": 1795784188.748806,
+    "ast_hash": "f4162728c80e8e605f2cfe2f0f1335cd",
+    "semantic_hash": ""
+  },
+  "Document_System/Plans/Sprint6/FILE_10_BacktestAnalyzer.md": {
+    "mtime": 1786367349.8893144,
+    "seen": 1795784188.748807,
+    "ast_hash": "db4567018d5b2b0cb3381d28bbc35ad3",
+    "semantic_hash": ""
+  },
+  "Documents/AngleStrength_Probability_Spec.md": {
+    "mtime": 1780764723.355321,
+    "seen": 1795784188.7488077,
+    "ast_hash": "ba67a96d6c32aaf35dff41729add280c",
+    "semantic_hash": ""
+  },
+  "Documents/Architechture.md": {
+    "mtime": 1780591047.3449953,
+    "seen": 1795784188.7488084,
+    "ast_hash": "4ded67b88beebaf81e755f3f69b7c9b2",
+    "semantic_hash": ""
+  },
+  "Documents/Encoding_Guide.md": {
+    "mtime": 1780766981.627497,
+    "seen": 1795784188.748809,
+    "ast_hash": "a42076419b594513d151f0687804788a",
+    "semantic_hash": ""
+  },
+  "Documents/IMPROVEMENT_V11_SPEC.md": {
+    "mtime": 1780593219.291517,
+    "seen": 1795784188.7488098,
+    "ast_hash": "12cbf2ce201ba0789bfc05ac15a6ed99",
+    "semantic_hash": ""
+  },
+  "Documents/Mastering_RSI_Entry_Conditions.md": {
+    "mtime": 1780762295.2740443,
+    "seen": 1795784188.7488105,
+    "ast_hash": "0635f589ce6ffceb3bc4f754d027529f",
+    "semantic_hash": ""
+  },
+  "Documents/Probability_Algorithm_Review.md": {
+    "mtime": 1780754713.0734324,
+    "seen": 1795784188.7488115,
+    "ast_hash": "cf2c7e133bb8675a8d6db2df75115469",
+    "semantic_hash": ""
+  },
+  "Documents/SLTP_Algorithm_Review.md": {
+    "mtime": 1780759554.9982893,
+    "seen": 1795784188.7488122,
+    "ast_hash": "0bc339698262b9cffa3cea8d7d0dda05",
+    "semantic_hash": ""
+  },
+  "Documents/VirtualTradeHistory_Spec.md": {
+    "mtime": 1780774543.8998072,
+    "seen": 1795784188.7488134,
+    "ast_hash": "cf18aec55d17483eb6eb5e47b71d4625",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/EXECUTIVE_SUMMARY.md": {
+    "mtime": 1780961724.489665,
+    "seen": 1795784188.748814,
+    "ast_hash": "b2fef3cf7a4f763fa85ebca4256b48e6",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/FIX_REPORT.html": {
+    "mtime": 1780963341.1580505,
+    "seen": 1795784188.7488148,
+    "ast_hash": "15117b16a2b42da8d8b7d4c25fa098b0",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/PROGRESS_LOG.md": {
+    "mtime": 1781010092.895103,
+    "seen": 1795784188.7488155,
+    "ast_hash": "18d8c6df44e04e31775b8399419f6879",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/RSI_Advanced_User_Guide.html": {
+    "mtime": 1780995154.208515,
+    "seen": 1795784188.7488165,
+    "ast_hash": "d87f003c81e42b60abe8da1ea29bd1d0",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/UserGuide_EN.html": {
+    "mtime": 1783352399.3372338,
+    "seen": 1795784188.7488172,
+    "ast_hash": "b4a69baa2ad7b70102834e071280efc1",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/UserGuide_VI.html": {
+    "mtime": 1783352645.3840117,
+    "seen": 1795784188.748818,
+    "ast_hash": "dcc743a08c24c46e6f57147280768dc3",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/analysis_signal_data_probability.md": {
+    "mtime": 1781009671.969186,
+    "seen": 1795784188.7488186,
+    "ast_hash": "31c3eab4bb576338b7c079d03f8b1cff",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/counter_review_anti_overfit.md": {
+    "mtime": 1781014885.0818233,
+    "seen": 1795784188.7488194,
+    "ast_hash": "3e29601f97d7fad071938c60b369ce0a",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/quant_principal_review.md": {
+    "mtime": 1781009975.3535886,
+    "seen": 1795784188.7488203,
+    "ast_hash": "1f5d5702aa74189330e2928a8cf4b5cb",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/report_probability_algorithm.md": {
+    "mtime": 1781086134.0259616,
+    "seen": 1795784188.748821,
+    "ast_hash": "228394711299e079d67e16be39874314",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_ArrowManager.md": {
+    "mtime": 1780961299.22334,
+    "seen": 1795784188.7488217,
+    "ast_hash": "44be9f864305787f00672a0b6929901a",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_ChartEvents.md": {
+    "mtime": 1780961379.4775484,
+    "seen": 1795784188.7488234,
+    "ast_hash": "105ccbe5293e95f58c9774c141ba3a1d",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_Config.md": {
+    "mtime": 1780961144.280788,
+    "seen": 1795784188.7488241,
+    "ast_hash": "77d1122e46723c5ca45a4b72e8fbc9d3",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_Globals.md": {
+    "mtime": 1780961173.558396,
+    "seen": 1795784188.7488248,
+    "ast_hash": "66ed099e0b98383e209f5a68ddaa22c7",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_IntermarketAnalysis.md": {
+    "mtime": 1780961472.794781,
+    "seen": 1795784188.7488256,
+    "ast_hash": "4c0615610a8bd47caccb5c00691b999a",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_LineDrawing.md": {
+    "mtime": 1780961341.5888846,
+    "seen": 1795784188.7488263,
+    "ast_hash": "6ec70e74384e04ae6cc2fc9ea7ec8697",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_MQLCompat.md": {
+    "mtime": 1780961581.9392073,
+    "seen": 1795784188.7488275,
+    "ast_hash": "5648f13f149cf7984734836e6141bfdf",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_MTFEngine.md": {
+    "mtime": 1780961239.260354,
+    "seen": 1795784188.7488282,
+    "ast_hash": "908537db689e3ee42a904346b32bc192",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_MarketRegime.md": {
+    "mtime": 1780961508.192623,
+    "seen": 1795784188.748829,
+    "ast_hash": "6ad97fe46a9de8304b30f8f1aa4e2d1d",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_MathUtils.md": {
+    "mtime": 1780961183.7366178,
+    "seen": 1795784188.7488298,
+    "ast_hash": "cf80ffa6685562225e073df4f04d3b02",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_Normalize.md": {
+    "mtime": 1780961428.8025987,
+    "seen": 1795784188.7488308,
+    "ast_hash": "b102958ad55b26bc06b6f739a683ed46",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_PanelDrawing.md": {
+    "mtime": 1780961369.103005,
+    "seen": 1795784188.7488315,
+    "ast_hash": "bf59e56fe546eabba8d246a915a5618e",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_ProbabilityEngine.md": {
+    "mtime": 1780961273.5645177,
+    "seen": 1795784188.7488322,
+    "ast_hash": "efc53e23c8e89a4be84717c3ef55cbdd",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_ProbabilityEngine_Perf.md": {
+    "mtime": 1781004110.0262542,
+    "seen": 1795784188.748833,
+    "ast_hash": "2e1d77999c835b3b2f50e4d55a8df12f",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_Quant_Probability_Analysis.md": {
+    "mtime": 1780974533.429507,
+    "seen": 1795784188.748834,
+    "ast_hash": "6e11e09e4b51dc6b37e88fb4c1b9b992",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_RSICore.md": {
+    "mtime": 1780961193.1108694,
+    "seen": 1795784188.7488348,
+    "ast_hash": "81b2c3237c78cdac5d010fac68b33afa",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_RSI_Advanced_mq4.md": {
+    "mtime": 1780961634.3635807,
+    "seen": 1795784188.7488356,
+    "ast_hash": "bf6cf3064b8324bcc80ec439049b3b77",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_RSI_Advanced_mq5.md": {
+    "mtime": 1780961660.2075562,
+    "seen": 1795784188.7488363,
+    "ast_hash": "92725d0b20654e5360ee69adca4eedd1",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_SLTP.md": {
+    "mtime": 1780961406.5388758,
+    "seen": 1795784188.7488372,
+    "ast_hash": "23d454abda260b303f383e38e9fafe76",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_SessionFilter.md": {
+    "mtime": 1780961480.191439,
+    "seen": 1795784188.748838,
+    "ast_hash": "9647a9d43e818a1cf7d32d84447ad3ca",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_SessionStatistics.md": {
+    "mtime": 1780961501.4746,
+    "seen": 1795784188.748839,
+    "ast_hash": "e9da3213f68e0593c41551731cff83ad",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_SignalCases.md": {
+    "mtime": 1780961290.8732028,
+    "seen": 1795784188.7488396,
+    "ast_hash": "e1656fa22b2e30ae5dc9c9fc1e786b7d",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_SignalEngine.md": {
+    "mtime": 1780961280.9909987,
+    "seen": 1795784188.7488408,
+    "ast_hash": "0ca3ec2d6fbacbd0528fcff392fdcf63",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_SignalLogger.md": {
+    "mtime": 1780961600.324873,
+    "seen": 1795784188.7488415,
+    "ast_hash": "5673d73836cd316cd9ab7cb0089c3cb7",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_Structs.md": {
+    "mtime": 1780961159.4253764,
+    "seen": 1795784188.7488425,
+    "ast_hash": "01ab3b8237733ef67ea396e031921980",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_SwingDetection.md": {
+    "mtime": 1780961295.8265302,
+    "seen": 1795784188.7488434,
+    "ast_hash": "0dbc136ab5ee28ba82aa6eb2f555888d",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_VolatilityAnalysis.md": {
+    "mtime": 1780961524.8457866,
+    "seen": 1795784188.7488444,
+    "ast_hash": "231458ad203a1e3d31050a08691f4a2b",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_VolumeAnalysis.md": {
+    "mtime": 1780961516.5955422,
+    "seen": 1795784188.748845,
+    "ast_hash": "4ed45a6647a71d32040e1dc4f7486163",
+    "semantic_hash": ""
+  },
+  "Documents/reviews/review_WalkForward.md": {
+    "mtime": 1780961545.0198467,
+    "seen": 1795784188.7488465,
+    "ast_hash": "1bd3f97c47d84b871bf9d1123b3c8ea2",
+    "semantic_hash": ""
+  },
+  "Documents/task_Virtual Trade History.md": {
+    "mtime": 1780774773.499165,
+    "seen": 1795784188.7488477,
+    "ast_hash": "10c218e238470cf3963c4f9387b3514a",
+    "semantic_hash": ""
+  },
+  "Documents/walkthrough_Virtual Trade History.md": {
+    "mtime": 1780775091.7224574,
+    "seen": 1795784188.7488484,
+    "ast_hash": "a0bd03be00931d8ed7246783f3b019b0",
+    "semantic_hash": ""
+  },
+  "Include/ENTRY_ZONES_SPEC.md": {
+    "mtime": 1780580932.0,
+    "seen": 1795784188.7488492,
+    "ast_hash": "a34c415a32643e0991043628ebad8b7a",
+    "semantic_hash": ""
+  },
+  "PROJECT_STATUS.md": {
+    "mtime": 1790821365.93816,
+    "seen": 1795784188.7488499,
+    "ast_hash": "57a51dd7c2e384ef75f4bae429e673c9",
+    "semantic_hash": ""
+  },
+  "Quant Report/quant_analysis_report.md": {
+    "mtime": 1780675686.8867557,
+    "seen": 1795784188.748851,
+    "ast_hash": "e03b2ce202c665bade78c642abfb6243",
+    "semantic_hash": ""
+  },
+  "Quant Report/quant_analysis_report_m1.md": {
+    "mtime": 1780676018.0183733,
+    "seen": 1795784188.7488518,
+    "ast_hash": "a45f5ee0a967b78758594a2411cd3c9a",
+    "semantic_hash": ""
+  },
+  "Quant Report/quant_timeframe_comparison.md": {
+    "mtime": 1780675932.6410806,
+    "seen": 1795784188.7488525,
+    "ast_hash": "cb7d7030d8e6cd0c15047e285b3edb27",
+    "semantic_hash": ""
+  },
+  "document/DCA_Flowcharts.md": {
+    "mtime": 1786434593.2854397,
+    "seen": 1795784188.7488532,
+    "ast_hash": "50aeebdde4da65c6be0a0457d7f53258",
+    "semantic_hash": ""
+  },
+  "document/DCA_Function_Specs.md": {
+    "mtime": 1786434593.2909317,
+    "seen": 1795784188.748854,
+    "ast_hash": "b8c5c6b2a9aa5948710c9fe6a5087b9d",
+    "semantic_hash": ""
+  },
+  "document/DCA_Scalping_Strategy.md": {
+    "mtime": 1790346154.5273755,
+    "seen": 1795784188.7488549,
+    "ast_hash": "dc65cd33e02f8ace99173415d214af8b",
+    "semantic_hash": ""
+  },
+  "document/DCA_Test_Matrix.md": {
+    "mtime": 1786434593.2963972,
+    "seen": 1795784188.7488556,
+    "ast_hash": "0527e8cf5d7ca5f4a787cededbee70df",
+    "semantic_hash": ""
+  },
+  "document/EXECUTIVE_SUMMARY.md": {
+    "mtime": 1780961724.489665,
+    "seen": 1795784188.7488565,
+    "ast_hash": "b2fef3cf7a4f763fa85ebca4256b48e6",
+    "semantic_hash": ""
+  },
+  "document/FIX_REPORT.html": {
+    "mtime": 1780963341.1580505,
+    "seen": 1795784188.7488575,
+    "ast_hash": "15117b16a2b42da8d8b7d4c25fa098b0",
+    "semantic_hash": ""
+  },
+  "document/PLAN_DCA_Strategy.md": {
+    "mtime": 1786434593.300714,
+    "seen": 1795784188.7488585,
+    "ast_hash": "6b3a85c55c248a4d33bea95a7aac03b5",
+    "semantic_hash": ""
+  },
+  "document/PROGRESS_LOG.md": {
+    "mtime": 1790236113.10144,
+    "seen": 1795784188.7488592,
+    "ast_hash": "a21da8a94b44a37a3c77a72604e80b6f",
+    "semantic_hash": ""
+  },
+  "document/RSI_Advanced_User_Guide.html": {
+    "mtime": 1780995154.208515,
+    "seen": 1795784188.74886,
+    "ast_hash": "d87f003c81e42b60abe8da1ea29bd1d0",
+    "semantic_hash": ""
+  },
+  "document/analysis_EA_market_entry.md": {
+    "mtime": 1790821365.9534712,
+    "seen": 1795784188.7488606,
+    "ast_hash": "542800acf9a5da59d3d9435df3d31fb4",
+    "semantic_hash": ""
+  },
+  "document/analysis_signal_data_probability.md": {
+    "mtime": 1781009671.969186,
+    "seen": 1795784188.7488616,
+    "ast_hash": "31c3eab4bb576338b7c079d03f8b1cff",
+    "semantic_hash": ""
+  },
+  "document/backtest_review_2024.md": {
+    "mtime": 1790821365.9585998,
+    "seen": 1795784188.7488623,
+    "ast_hash": "f2cf8d17c22ddc2861ac0b102346555e",
+    "semantic_hash": ""
+  },
+  "document/counter_review_anti_overfit.md": {
+    "mtime": 1781014885.0818233,
+    "seen": 1795784188.7488637,
+    "ast_hash": "3e29601f97d7fad071938c60b369ce0a",
+    "semantic_hash": ""
+  },
+  "document/design_data_quality_metrics.md": {
+    "mtime": 1782403653.5082986,
+    "seen": 1795784188.7488644,
+    "ast_hash": "036fef7c217d42d3471158a3b8fc678e",
+    "semantic_hash": ""
+  },
+  "document/quant_principal_review.md": {
+    "mtime": 1781009975.3535886,
+    "seen": 1795784188.7488654,
+    "ast_hash": "1f5d5702aa74189330e2928a8cf4b5cb",
+    "semantic_hash": ""
+  },
+  "document/report_probability_algorithm.md": {
+    "mtime": 1781086134.0259616,
+    "seen": 1795784188.7488663,
+    "ast_hash": "228394711299e079d67e16be39874314",
+    "semantic_hash": ""
+  },
+  "document/review_ArrowManager.md": {
+    "mtime": 1780961299.22334,
+    "seen": 1795784188.748867,
+    "ast_hash": "44be9f864305787f00672a0b6929901a",
+    "semantic_hash": ""
+  },
+  "document/review_ChartEvents.md": {
+    "mtime": 1780961379.4775484,
+    "seen": 1795784188.7488678,
+    "ast_hash": "105ccbe5293e95f58c9774c141ba3a1d",
+    "semantic_hash": ""
+  },
+  "document/review_Config.md": {
+    "mtime": 1780961144.280788,
+    "seen": 1795784188.7488687,
+    "ast_hash": "77d1122e46723c5ca45a4b72e8fbc9d3",
+    "semantic_hash": ""
+  },
+  "document/review_Globals.md": {
+    "mtime": 1780961173.558396,
+    "seen": 1795784188.7488694,
+    "ast_hash": "66ed099e0b98383e209f5a68ddaa22c7",
+    "semantic_hash": ""
+  },
+  "document/review_IntermarketAnalysis.md": {
+    "mtime": 1780961472.794781,
+    "seen": 1795784188.7488701,
+    "ast_hash": "4c0615610a8bd47caccb5c00691b999a",
+    "semantic_hash": ""
+  },
+  "document/review_LineDrawing.md": {
+    "mtime": 1780961341.5888846,
+    "seen": 1795784188.7488708,
+    "ast_hash": "6ec70e74384e04ae6cc2fc9ea7ec8697",
+    "semantic_hash": ""
+  },
+  "document/review_MQLCompat.md": {
+    "mtime": 1780961581.9392073,
+    "seen": 1795784188.7488716,
+    "ast_hash": "5648f13f149cf7984734836e6141bfdf",
+    "semantic_hash": ""
+  },
+  "document/review_MTFEngine.md": {
+    "mtime": 1780961239.260354,
+    "seen": 1795784188.7488728,
+    "ast_hash": "908537db689e3ee42a904346b32bc192",
+    "semantic_hash": ""
+  },
+  "document/review_MarketRegime.md": {
+    "mtime": 1780961508.192623,
+    "seen": 1795784188.7488732,
+    "ast_hash": "6ad97fe46a9de8304b30f8f1aa4e2d1d",
+    "semantic_hash": ""
+  },
+  "document/review_MathUtils.md": {
+    "mtime": 1780961183.7366178,
+    "seen": 1795784188.748874,
+    "ast_hash": "cf80ffa6685562225e073df4f04d3b02",
+    "semantic_hash": ""
+  },
+  "document/review_Normalize.md": {
+    "mtime": 1780961428.8025987,
+    "seen": 1795784188.748875,
+    "ast_hash": "b102958ad55b26bc06b6f739a683ed46",
+    "semantic_hash": ""
+  },
+  "document/review_PanelDrawing.md": {
+    "mtime": 1780961369.103005,
+    "seen": 1795784188.7488759,
+    "ast_hash": "bf59e56fe546eabba8d246a915a5618e",
+    "semantic_hash": ""
+  },
+  "document/review_ProbabilityEngine.md": {
+    "mtime": 1780961273.5645177,
+    "seen": 1795784188.7488766,
+    "ast_hash": "efc53e23c8e89a4be84717c3ef55cbdd",
+    "semantic_hash": ""
+  },
+  "document/review_ProbabilityEngine_Perf.md": {
+    "mtime": 1781004110.0262542,
+    "seen": 1795784188.7488773,
+    "ast_hash": "2e1d77999c835b3b2f50e4d55a8df12f",
+    "semantic_hash": ""
+  },
+  "document/review_Quant_Probability_Analysis.md": {
+    "mtime": 1780974533.429507,
+    "seen": 1795784188.748878,
+    "ast_hash": "6e11e09e4b51dc6b37e88fb4c1b9b992",
+    "semantic_hash": ""
+  },
+  "document/review_RSICore.md": {
+    "mtime": 1780961193.1108694,
+    "seen": 1795784188.7488785,
+    "ast_hash": "81b2c3237c78cdac5d010fac68b33afa",
+    "semantic_hash": ""
+  },
+  "document/review_RSI_Advanced_mq4.md": {
+    "mtime": 1780961634.3635807,
+    "seen": 1795784188.7488797,
+    "ast_hash": "bf6cf3064b8324bcc80ec439049b3b77",
+    "semantic_hash": ""
+  },
+  "document/review_RSI_Advanced_mq5.md": {
+    "mtime": 1780961660.2075562,
+    "seen": 1795784188.7488804,
+    "ast_hash": "92725d0b20654e5360ee69adca4eedd1",
+    "semantic_hash": ""
+  },
+  "document/review_SLTP.md": {
+    "mtime": 1780961406.5388758,
+    "seen": 1795784188.7488813,
+    "ast_hash": "23d454abda260b303f383e38e9fafe76",
+    "semantic_hash": ""
+  },
+  "document/review_SessionFilter.md": {
+    "mtime": 1780961480.191439,
+    "seen": 1795784188.7488823,
+    "ast_hash": "9647a9d43e818a1cf7d32d84447ad3ca",
+    "semantic_hash": ""
+  },
+  "document/review_SessionStatistics.md": {
+    "mtime": 1780961501.4746,
+    "seen": 1795784188.748883,
+    "ast_hash": "e9da3213f68e0593c41551731cff83ad",
+    "semantic_hash": ""
+  },
+  "document/review_SignalCases.md": {
+    "mtime": 1780961290.8732028,
+    "seen": 1795784188.7488837,
+    "ast_hash": "e1656fa22b2e30ae5dc9c9fc1e786b7d",
+    "semantic_hash": ""
+  },
+  "document/review_SignalEngine.md": {
+    "mtime": 1780961280.9909987,
+    "seen": 1795784188.7488844,
+    "ast_hash": "0ca3ec2d6fbacbd0528fcff392fdcf63",
+    "semantic_hash": ""
+  },
+  "document/review_SignalLogger.md": {
+    "mtime": 1780961600.324873,
+    "seen": 1795784188.7488852,
+    "ast_hash": "5673d73836cd316cd9ab7cb0089c3cb7",
+    "semantic_hash": ""
+  },
+  "document/review_Structs.md": {
+    "mtime": 1780961159.4253764,
+    "seen": 1795784188.748886,
+    "ast_hash": "01ab3b8237733ef67ea396e031921980",
+    "semantic_hash": ""
+  },
+  "document/review_SwingDetection.md": {
+    "mtime": 1780961295.8265302,
+    "seen": 1795784188.7488868,
+    "ast_hash": "0dbc136ab5ee28ba82aa6eb2f555888d",
+    "semantic_hash": ""
+  },
+  "document/review_VolatilityAnalysis.md": {
+    "mtime": 1780961524.8457866,
+    "seen": 1795784188.7488875,
+    "ast_hash": "231458ad203a1e3d31050a08691f4a2b",
+    "semantic_hash": ""
+  },
+  "document/review_VolumeAnalysis.md": {
+    "mtime": 1780961516.5955422,
+    "seen": 1795784188.7488885,
+    "ast_hash": "4ed45a6647a71d32040e1dc4f7486163",
+    "semantic_hash": ""
+  },
+  "document/review_WalkForward.md": {
+    "mtime": 1780961545.0198467,
+    "seen": 1795784188.74889,
+    "ast_hash": "1bd3f97c47d84b871bf9d1123b3c8ea2",
+    "semantic_hash": ""
+  },
+  "document/review_probability_counter.md": {
+    "mtime": 1781090183.3731887,
+    "seen": 1795784188.7488906,
+    "ast_hash": "3e4940105d71c3a0bca0b3eb53b345b7",
+    "semantic_hash": ""
+  },
+  "tools/requirements.txt": {
+    "mtime": 1786000468.325261,
+    "seen": 1795784188.748896,
+    "ast_hash": "fcf91a92b8c490f5edc8e443da8a7aa4",
+    "semantic_hash": ""
+  },
+  "tools/xgb_calibration_BTCUSD_H1.png": {
+    "mtime": 1787240812.8716836,
+    "seen": 1795784188.7489228,
+    "ast_hash": "dc08dd3e5b8ccc49760c28b237e077fc",
+    "semantic_hash": ""
+  },
+  "tools/xgb_calibration_BTCUSD_M5.png": {
+    "mtime": 1787240812.911852,
+    "seen": 1795784188.7489233,
+    "ast_hash": "4fc38614cb4c7d45cbd254a71b4225b5",
+    "semantic_hash": ""
+  },
+  "tools/xgb_calibration_XAUUSD_M15.png": {
+    "mtime": 1787240812.951605,
+    "seen": 1795784188.7489245,
+    "ast_hash": "f1e7a6306c4487ac30f64fdfa956f6ca",
+    "semantic_hash": ""
+  },
+  "tools/xgb_calibration_XAUUSD_M5.png": {
+    "mtime": 1787240812.991854,
+    "seen": 1795784188.748925,
+    "ast_hash": "0b2c295e17d4ac3e673bb22bb72bf8f7",
+    "semantic_hash": ""
+  },
+  "tools/dukascopy_fxt.py": {
+    "mtime": 1795879356.4087446,
+    "seen": 1796225215.7191963,
+    "ast_hash": "8ad96d2215220b99a66fad6866c85c64",
+    "semantic_hash": ""
+  },
+  "tools/qe_math_oracle.py": {
+    "mtime": 1796697702.1038823,
+    "seen": 1796697927.8284101,
+    "ast_hash": "b396f66d2a83aae3548b203020d1f5fa",
+    "semantic_hash": ""
+  },
+  "Quant Report/QuantEdge_RSI_Algorithm_Quant_Review_2026-12-07.md": {
+    "mtime": 1796660875.730795,
+    "seen": 1796697927.8285325,
+    "ast_hash": "911315b45de9784f865258aff5b54243",
+    "semantic_hash": ""
+  },
+  "Quant Report/QuantEdge_RSI_Bugfix_Execution_Plan_2026-12-07.md": {
+    "mtime": 1796697238.7435055,
+    "seen": 1796697927.8285344,
+    "ast_hash": "f656cf3803094edf4750f6b281585c83",
+    "semantic_hash": ""
+  },
+  "Quant Report/QuantEdge_RSI_Fix_Report_2026-12-08.md": {
+    "mtime": 1796690229.1846209,
+    "seen": 1796697927.8285358,
+    "ast_hash": "d6f748d921f5f6294020892b83df435d",
+    "semantic_hash": ""
+  },
+  "Quant Report/QuantEdge_RSI_MT4_Quant_Audit_2026-12-07.md": {
+    "mtime": 1796658885.9636624,
+    "seen": 1796697927.8285365,
+    "ast_hash": "f7a63911f569da706b37b0c385a14349",
+    "semantic_hash": ""
+  },
+  "Quant Report/QuantEdge_RSI_Plan_Critique_2026-12-08.md": {
+    "mtime": 1796694493.1454003,
+    "seen": 1796697927.8285377,
+    "ast_hash": "c88ca218a0f6ea9f235d6effa6799869",
+    "semantic_hash": ""
+  },
+  "document/mermaid-diagram.svg": {
+    "mtime": 1796660900.2598436,
+    "seen": 1796697927.8285935,
+    "ast_hash": "72256d85856e6dc6d405e9eb99bd6033",
+    "semantic_hash": ""
+  },
+  "Experts/QE_Indicator_TestHarness.mq4": {
+    "mtime": 1796697669.8722382,
+    "seen": 1796741052.9529707,
+    "ast_hash": "e5e7c269b753464d3f540cb21ecdc2bb",
+    "semantic_hash": "",
+    "language": "language=.cpp"
+  },
+  "Experts/QuantEdge_EA_Template.mq4": {
+    "mtime": 1796743886.4366624,
+    "seen": 1796743946.1800342,
+    "ast_hash": "57f0e8ee63bc18bbbb52ba1147639d3a",
+    "semantic_hash": "",
+    "language": "language=.cpp"
+  },
+  "Experts/QuantEdge_EA_Template.mq5": {
+    "mtime": 1796743886.7854323,
+    "seen": 1796743946.1800385,
+    "ast_hash": "27c765f35e684e31c1945ab8d83f7e78",
+    "semantic_hash": "",
+    "language": "language=.cpp"
+  },
+  "Include/QuantEdge/AI/XGBIntegration.mqh": {
+    "mtime": 1786120779.1261835,
+    "seen": 1796741052.9529855,
+    "ast_hash": "487e350863126162857d3ca080204542",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/AI/XGBModel.mqh": {
+    "mtime": 1786120779.1323943,
+    "seen": 1796741052.9529896,
+    "ast_hash": "6e65a663dda73a1e70f6fd6fd0585210",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/AI/XGBModelShadow.mqh": {
+    "mtime": 1786120779.138656,
+    "seen": 1796741052.9529943,
+    "ast_hash": "642f1dece145324568f0b73100cff090",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Analysis/ADXAnalysis.mqh": {
+    "mtime": 1796735827.0823119,
+    "seen": 1796741052.9529989,
+    "ast_hash": "b47dd81acf959fdce14859e8a094cbae",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Analysis/EconCalendar.mqh": {
+    "mtime": 1796735827.4102938,
+    "seen": 1796741052.9530034,
+    "ast_hash": "86471d08b921d0d133bff100902462f9",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Analysis/IntermarketAnalysis.mqh": {
+    "mtime": 1785486282.4477599,
+    "seen": 1796741052.9530077,
+    "ast_hash": "87843a5cfb684946281b6c17889b56b0",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Analysis/MACDAnalysis.mqh": {
+    "mtime": 1786120779.1478975,
+    "seen": 1796741052.9530113,
+    "ast_hash": "8b7ff05a8e85259f4162d89d89c91661",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Analysis/MarketRegime.mqh": {
+    "mtime": 1785498796.9220374,
+    "seen": 1796741052.9530153,
+    "ast_hash": "9a0bd1e0d424edac68e8b8f8152cc33d",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Analysis/Normalize.mqh": {
+    "mtime": 1796750116.4397893,
+    "seen": 1796750166.469023,
+    "ast_hash": "bd3725196df25df5446b0529208cda5a",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Analysis/SessionFilter.mqh": {
+    "mtime": 1786373366.7652395,
+    "seen": 1796741052.953023,
+    "ast_hash": "42e23d145a30126cd7b956ea52b96d0b",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Analysis/SessionStatistics.mqh": {
+    "mtime": 1796747096.571171,
+    "seen": 1796747146.3041017,
+    "ast_hash": "99fb37e93a0184285b61b5921063d46a",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Analysis/US10YAnalysis.mqh": {
+    "mtime": 1786120779.1531377,
+    "seen": 1796741052.9530306,
+    "ast_hash": "a609eacf0604b93a143f9d70e872ef34",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Analysis/VolatilityAnalysis.mqh": {
+    "mtime": 1785498796.9251075,
+    "seen": 1796741052.9530346,
+    "ast_hash": "46c041f5c9111142ec5200692b3c6bcb",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Analysis/VolumeAnalysis.mqh": {
+    "mtime": 1785486282.4524152,
+    "seen": 1796741052.9530387,
+    "ast_hash": "274ece053456f329771bf3c9947afa5f",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Core/Config.mqh": {
+    "mtime": 1790264787.0900245,
+    "seen": 1796741052.9530427,
+    "ast_hash": "1fd511e7914470e4fc888a40c171c943",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Core/GVScope.mqh": {
+    "mtime": 1796735826.7598476,
+    "seen": 1796741052.953047,
+    "ast_hash": "e0953eae81d0b335764ff4a4e59c8c18",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Core/Globals.mqh": {
+    "mtime": 1796705040.5527418,
+    "seen": 1796741052.953051,
+    "ast_hash": "85bb9ca7d7cca3ac1812db25d8de8cfc",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Core/MQLCompat.mqh": {
+    "mtime": 1781098012.0,
+    "seen": 1796741052.9530551,
+    "ast_hash": "5e37efb9b0f3161bfcdbfb430dffb2c6",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Core/MathUtils.mqh": {
+    "mtime": 1785486282.4544585,
+    "seen": 1796741052.9530594,
+    "ast_hash": "ed1ae97b077361c3f95cefa399dcc021",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Core/Structs.mqh": {
+    "mtime": 1796690391.687771,
+    "seen": 1796741052.9530632,
+    "ast_hash": "52e77733aea8738c79ee11946e3f3036",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Core/TFConfig.mqh": {
+    "mtime": 1796697801.8810892,
+    "seen": 1796741052.953067,
+    "ast_hash": "07264d128e45d0771d1a89644eb6fcfc",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Data/SignalLogger.mqh": {
+    "mtime": 1796736076.8401449,
+    "seen": 1796741052.953071,
+    "ast_hash": "cf631d21b866e6ba76cbb23e4a6f78b1",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Display/ArrowManager.mqh": {
+    "mtime": 1790264787.095337,
+    "seen": 1796741052.953075,
+    "ast_hash": "4fa0409596134746a2064a7f0712ace1",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Display/ChartEvents.mqh": {
+    "mtime": 1796690287.7074208,
+    "seen": 1796741052.9530787,
+    "ast_hash": "efdd8936f6320d5d53625a597a91be5d",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Display/LineDrawing.mqh": {
+    "mtime": 1796740723.4829528,
+    "seen": 1796741052.9530828,
+    "ast_hash": "6d8d3369500d7a4877d55a2a36c140ba",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Display/PanelDrawing.mqh": {
+    "mtime": 1796776139.197216,
+    "seen": 1796779664.3798876,
+    "ast_hash": "9351b56fc91de6e5cd067280786fc28a",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Engine/CalibrationEngine.mqh": {
+    "mtime": 1795861466.6647964,
+    "seen": 1796741052.953091,
+    "ast_hash": "83c91089613c8c32a679b43ea6a6d7b3",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Engine/MTFEngine.mqh": {
+    "mtime": 1796690391.690326,
+    "seen": 1796741052.9530947,
+    "ast_hash": "4cf2815e18e9adb43622ec6116b050fc",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Engine/ProbabilityEngine.mqh": {
+    "mtime": 1796735863.4097905,
+    "seen": 1796741052.9530988,
+    "ast_hash": "21879e809b6132d5c1f4cf505248bc9d",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Engine/SLTP.mqh": {
+    "mtime": 1796747068.194832,
+    "seen": 1796747146.3041584,
+    "ast_hash": "6a7e7a755f444e71ce6d7bdfd3baf7da",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Engine/SLTPOptimizer.mqh": {
+    "mtime": 1796747085.067389,
+    "seen": 1796747146.304161,
+    "ast_hash": "c9b6b26b43a64bc86d397e13a9e74d22",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Engine/SignalEngine.mqh": {
+    "mtime": 1786120779.190944,
+    "seen": 1796741052.9531102,
+    "ast_hash": "15ef77f663c9354cf5ed82d9b88be3d6",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Engine/VirtualTradeTracker.mqh": {
+    "mtime": 1796690391.7003295,
+    "seen": 1796741052.953114,
+    "ast_hash": "454dd9dbf80cdee44e623a10e853c03a",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Engine/WalkForward.mqh": {
+    "mtime": 1796712223.5723033,
+    "seen": 1796741052.9531178,
+    "ast_hash": "dd88125f18509e254deaae064a011861",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Signal/CandleNormalize.mqh": {
+    "mtime": 1796690262.5341885,
+    "seen": 1796741052.9531214,
+    "ast_hash": "b5b05678ccbdf3c92b2697ab929cbec3",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Signal/ISignalSource.mqh": {
+    "mtime": 1785498796.9306333,
+    "seen": 1796741052.9531255,
+    "ast_hash": "26f5612b11d665ac3568e346e65a40c3",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Signal/RSICore.mqh": {
+    "mtime": 1786518093.8990114,
+    "seen": 1796741052.953128,
+    "ast_hash": "f6893687530586d7867ad84af44c562b",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Signal/RSIStrategy.mqh": {
+    "mtime": 1796697801.2478395,
+    "seen": 1796741052.9531314,
+    "ast_hash": "6f0876b43971b727ae69c7bad92998cb",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Signal/SignalCases.mqh": {
+    "mtime": 1785486282.4673934,
+    "seen": 1796741052.953135,
+    "ast_hash": "4047b57de94325786ac4b93c8acba5fc",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Signal/SignalDetector.mqh": {
+    "mtime": 1796697801.5695467,
+    "seen": 1796741052.9531386,
+    "ast_hash": "99176c9f7bd2bbd5802806d28fbc6b03",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "Include/QuantEdge/Signal/SwingDetection.mqh": {
+    "mtime": 1785486282.4683979,
+    "seen": 1796741052.953143,
+    "ast_hash": "e5843d9001f048ef316d439663a2656e",
+    "semantic_hash": "",
+    "language": "language=.hpp"
+  },
+  "QuantEdge_RSI.mq4": {
+    "mtime": 1796776139.2464392,
+    "seen": 1796779664.3799348,
+    "ast_hash": "25e85c551414e6f314b4b2999c06cd86",
+    "semantic_hash": "",
+    "language": "language=.cpp"
+  },
+  "QuantEdge_RSI.mq5": {
+    "mtime": 1796776139.2875187,
+    "seen": 1796779664.379938,
+    "ast_hash": "22cb118cf589e903c60c80032c93924d",
+    "semantic_hash": "",
+    "language": "language=.cpp"
+  },
+  "Experts/EA_CHANGELOG.md": {
+    "mtime": 1796776068.8747287,
+    "seen": 1796776110.2827642,
+    "ast_hash": "6f40d0640ef4c10b6fcf3658bfdc9b12",
+    "semantic_hash": ""
+  },
+  "tools/replay_live_win.py": {
+    "mtime": 1796780141.3797972,
+    "seen": 1796780198.275901,
+    "ast_hash": "11b58f6bed847c044633d96520737ccc",
+    "semantic_hash": ""
+  },
+  "Quant Report/Live_Win_Offline_Replay_2026-12-09.md": {
+    "mtime": 1796780158.6948438,
+    "seen": 1796780198.2761953,
+    "ast_hash": "b7c056e62054f9cd9782c4c33d51e3a1",
+    "semantic_hash": ""
+  },
+  "document/design_live_win_probability.md": {
+    "mtime": 1796780188.3501146,
+    "seen": 1796780198.2762587,
+    "ast_hash": "4b40509f2f79d374c54a3ec71d17486b",
+    "semantic_hash": ""
+  }
+}

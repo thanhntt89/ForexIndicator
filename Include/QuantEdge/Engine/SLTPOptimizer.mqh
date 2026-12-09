@@ -194,38 +194,30 @@ void OptimizeSLTP_EV(
    bestEV = _ComputeEV(edge, bestSLDist, bestTPDist, atrVal);
    result.gridCalls++;
 
-   // --- Structural constraints ---
+   // --- Structural constraints (bounded so a distant pivot never explodes SL/TP) ---
+   double maxStructSL = MathMin(slMax, MathMax(slSearchHi, atrVal * GetActiveSLRatio() * 1.5));
    double structSLDist = bestSLDist;
    if(isBuy)
    {
       double swingDist = entry - swingSLPrice;
       double volDist   = entry - volumeSLPrice;
       if(swingDist > 0 && swingDist > structSLDist)
-      {
          structSLDist = swingDist;
-         result.structurallyClipped = true;
-      }
       if(volDist > 0 && volDist > structSLDist)
-      {
          structSLDist = volDist;
-         result.structurallyClipped = true;
-      }
    }
    else
    {
       double swingDist = swingSLPrice - entry;
       double volDist   = volumeSLPrice - entry;
       if(swingDist > 0 && swingDist > structSLDist)
-      {
          structSLDist = swingDist;
-         result.structurallyClipped = true;
-      }
       if(volDist > 0 && volDist > structSLDist)
-      {
          structSLDist = volDist;
-         result.structurallyClipped = true;
-      }
    }
+   if(structSLDist > maxStructSL)
+      structSLDist = maxStructSL;
+   result.structurallyClipped = (structSLDist > bestSLDist + 1e-9);
 
    if(result.structurallyClipped)
    {

@@ -226,14 +226,14 @@ void CalculateSLTP_ATR(bool isBuy, int barNS, double entry,
    double slRatio = GetActiveSLRatio() * GetCaseTFSLMultiplier(caseNum, Period());
 
    double atrSL = outATR * slRatio;
-   double spreadBuf = GetNormalizedSpreadBuffer();
+   double spreadBuf = GetNormalizedSpreadBuffer(outATR);
    double structBuf = outATR * 0.1;
    double totalBuf = spreadBuf + structBuf;
 
    double tp1D = outATR * GetActiveTPRatio();
    double tp2D = outATR * GetActiveTPRatio() * GetActiveTP2Mult();
    double tp3D = outATR * GetActiveTPRatio() * GetActiveTP3Mult();
-   double minSL = GetMinSLDistance();
+   double minSL = GetMinSLDistance(outATR);
 
    if(isBuy)
    {
@@ -267,8 +267,8 @@ void CalculateSLTP_Fibonacci(bool isBuy, int barNS, double entry,
 {
    int bs = total - 1 - barNS;
    outATR = GetATRValue(bs);
-   double spreadBuf = GetNormalizedSpreadBuffer();
-   double minSL = GetMinSLDistance();
+   double spreadBuf = GetNormalizedSpreadBuffer(outATR);
+   double minSL = GetMinSLDistance(outATR);
 
    // SL: wider lookback for structural fib retracement
    int slLB = MathMax(GetActiveSLSwingLB(), 20);
@@ -324,10 +324,10 @@ void CalculateSLTP_Hybrid(bool isBuy, int barNS, double entry,
 {
    int bs = total - 1 - barNS;
    outATR = GetATRValue(bs);
-   double spreadBuf = GetNormalizedSpreadBuffer();
+   double spreadBuf = GetNormalizedSpreadBuffer(outATR);
    double structBuf = outATR * 0.1;
    double totalBuf = spreadBuf + structBuf;
-   double minSL = GetMinSLDistance();
+   double minSL = GetMinSLDistance(outATR);
 
    double slRatio = GetActiveSLRatio() * GetCaseTFSLMultiplier(caseNum, Period());
 
@@ -825,7 +825,7 @@ void CalculateSLTP(bool isBuy, int barNS, double entry,
    {
       double dynSLRatio = GetDynamicSLRatio() * GetCaseTFSLMultiplier(caseNum, Period());
       double dynSLDist = outATR * dynSLRatio;
-      double minSL = GetMinSLDistance();
+      double minSL = GetMinSLDistance(outATR);
       if(isBuy)
       {
          outSL = entry - dynSLDist;

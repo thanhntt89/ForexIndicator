@@ -18,6 +18,11 @@ Review changes since the last commit unless the user specifies files or a diff r
 
 If no uncommitted changes, ask the user what to review.
 
+## File access & Strategic analysis rules (CRITICAL)
+
+- **Khi làm phân tích chiến lược / review:** Chỉ đọc đúng file/tài liệu được chỉ định, tuyệt đối **không tự ý đọc toàn bộ repo** hoặc quét hàng loạt file khác.
+- **Cần đọc phải hỏi trước:** Nếu thấy cần đọc thêm bất kỳ file nào khác ngoài phạm vi được chỉ định, **bắt buộc phải hỏi trước** và được người dùng đồng ý mới đọc.
+
 ## Checklist — check every item, report only violations found
 
 ### 1. PERIOD_* trap (CRITICAL — silent wrong-data bug on MT5)
